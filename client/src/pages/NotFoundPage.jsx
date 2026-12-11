@@ -1,21 +1,22 @@
 import { Link } from 'react-router-dom';
+import { MapPinOff } from 'lucide-react';
+import { Button, EmptyState } from '@/components/ui';
 import { ROUTES } from '@/constants/routes';
 
-function NotFoundPage() {
+export default function NotFoundPage() {
   return (
-    <main className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-6">
-      <div className="text-center space-y-4">
-        <h1 className="text-5xl font-bold text-slate-200">404</h1>
-        <p className="text-slate-400">Page not found.</p>
-        <Link
-          to={ROUTES.HOME}
-          className="inline-block rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-500 transition"
-        >
-          Back to Home
-        </Link>
-      </div>
+    <main className="flex min-h-dvh flex-col items-center justify-center bg-canvas">
+      <p className="mb-2 font-mono text-xs text-ink-3">Error 404</p>
+      <EmptyState
+        icon={MapPinOff}
+        title="This page doesn’t exist"
+        description="The link may be old, or the page was moved. Check the address or start from the dashboard."
+        action={
+          <Button as={Link} to={ROUTES.DASHBOARD} variant="secondary">
+            Go to dashboard
+          </Button>
+        }
+      />
     </main>
   );
 }
-
-export default NotFoundPage;

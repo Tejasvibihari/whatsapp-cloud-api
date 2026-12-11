@@ -1,1 +1,107 @@
 @import "tailwindcss";
+
+/*
+ * Design tokens. This is the single source for colors, radius, spacing,
+ * type and motion. Components use the generated utilities
+ * (bg-surface, text-ink-2, border-line, rounded-control ...) and never raw hex.
+ */
+@theme {
+  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", monospace;
+
+  /* 4px grid: p-1 = 4px, p-2 = 8px ... */
+  --spacing: 0.25rem;
+
+  /* Neutral ramp (graphite, light) */
+  --color-canvas: #f6f6f5;
+  --color-surface: #ffffff;
+  --color-raised: #f1f1f0;
+  --color-sunken: #ebebea;
+  --color-line: rgb(23 23 23 / 0.09);
+  --color-line-strong: rgb(23 23 23 / 0.16);
+  --color-ink: #171717;
+  --color-ink-2: #525252;
+  --color-ink-3: #6e6e6e;
+
+  /* One accent: muted WhatsApp-adjacent green */
+  --color-accent: #1d7a55;
+  --color-accent-hover: #17664a;
+  --color-accent-soft: #e6f2ec;
+  --color-accent-ink: #145a3e;
+
+  /* Semantic, toned down to sit inside the palette */
+  --color-danger: #c4362c;
+  --color-danger-soft: #fbecea;
+  --color-danger-ink: #9c2a22;
+  --color-warning: #a35b06;
+  --color-warning-soft: #fcf1e0;
+  --color-warning-ink: #85490a;
+  --color-info: #2f5d88;
+  --color-info-soft: #eaf0f6;
+  --color-info-ink: #274e73;
+
+  /* Chart series */
+  --color-series-muted: #8c8c8c;
+
+  /* Radius: tags 6, controls 8, cards 12, panels 16 */
+  --radius-tag: 6px;
+  --radius-control: 8px;
+  --radius-card: 12px;
+  --radius-panel: 16px;
+
+  --shadow-hairline: 0 1px 2px rgb(0 0 0 / 0.05);
+  --shadow-float: 0 8px 24px rgb(0 0 0 / 0.08), 0 1px 2px rgb(0 0 0 / 0.06);
+
+  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+
+  --animate-rise: rise 180ms var(--ease-out-soft) both;
+  --animate-enter: rise 320ms var(--ease-out-soft) both;
+  --animate-fade: fade 180ms var(--ease-out-soft) both;
+  --animate-loading: loading 1.4s ease-in-out infinite;
+
+  @keyframes rise {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes fade {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  @keyframes loading {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.55; }
+  }
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    color: var(--color-ink);
+    background: var(--color-canvas);
+    -webkit-font-smoothing: antialiased;
+  }
+  body {
+    font-size: 14px;
+    line-height: 20px;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+  button:not(:disabled),
+  [role="button"],
+  [role="tab"],
+  [role="menuitem"] {
+    cursor: pointer;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+@utility tabular {
+  font-variant-numeric: tabular-nums;
+}

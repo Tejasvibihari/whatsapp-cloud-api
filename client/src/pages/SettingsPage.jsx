@@ -1,0 +1,31 @@
+import { useSearchParams } from 'react-router-dom';
+import { PageHeader, Tabs } from '@/components/ui';
+import { ProfileForm } from '@/features/settings/ProfileForm';
+import { PasswordForm } from '@/features/settings/PasswordForm';
+import { ConnectionPanel } from '@/features/settings/ConnectionPanel';
+
+const TABS = [
+  { id: 'profile', label: 'Profile' },
+  { id: 'whatsapp', label: 'WhatsApp connection' },
+];
+
+export default function SettingsPage() {
+  const [params, setParams] = useSearchParams();
+  const tab = TABS.some((t) => t.id === params.get('tab')) ? params.get('tab') : 'profile';
+
+  return (
+    <>
+      <PageHeader description="Your account, and the health of the WhatsApp number this console sends from." />
+      <Tabs items={TABS} value={tab} onChange={(id) => setParams({ tab: id }, { replace: true })} label="Settings sections">
+        {tab === 'profile' ? (
+          <div className="grid gap-4 sm:gap-6 xl:grid-cols-2">
+            <ProfileForm />
+            <PasswordForm />
+          </div>
+        ) : (
+          <ConnectionPanel />
+        )}
+      </Tabs>
+    </>
+  );
+}

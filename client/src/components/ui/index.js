@@ -1,0 +1,26 @@
+// Reusable UI kit. Pages import from '@/components/ui' only; never hand-roll these.
+export { Spinner } from './Spinner';
+export { Button } from './Button';
+export { Field } from './Field';
+export { Input } from './Input';
+export { Select } from './Select';
+export { Textarea } from './Textarea';
+export { Checkbox } from './Checkbox';
+export { Switch } from './Switch';
+export { Badge } from './Badge';
+export { Avatar } from './Avatar';
+export { Card } from './Card';
+export { Alert } from './Alert';
+export { Skeleton, SkeletonText } from './Skeleton';
+export { EmptyState } from './EmptyState';
+export { PageHeader } from './PageHeader';
+export { Tooltip } from './Tooltip';
+export { Tabs } from './Tabs';
+export { ErrorBoundary } from './ErrorBoundary';
+export { Modal } from './Modal';
+export { ConfirmDialog } from './ConfirmDialog';
+export { Popover, Popup } from './Popover';
+export { Dropdown } from './Dropdown';
+export { ToastProvider, SnackbarProvider, useToast } from './Toast';
+export { DataTable } from './DataTable';
+export { Pagination } from './Pagination';
