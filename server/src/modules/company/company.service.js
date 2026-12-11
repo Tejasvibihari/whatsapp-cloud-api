@@ -415,7 +415,111 @@ async function cancelOrder(user, orderRef, { reason, allowedStatuses } = {}) {
   return toOrderDTO(order.toObject());
 }
 
+/* ------------------------------------------------------- company leads */
+
+const LEAD_STATUSES = ['new', 'called', 'interested', 'follow_up', 'booked', 'not_interested', 'not_reachable', 'completed', 'direct_booking'];
+
+function toCompanyLeadDTO(l) {
+  const remarks = Array.isArray(l.remarks) ? l.remarks : [];
+  return {
+    id: String(l._id),
+    name: l.customer?.name || '',
+    phone: l.customer?.phone || '',
+    waId: toWaId(l.customer?.phone),
+    email: l.customer?.email || l.email || null,
+    vehicle: {
+      brand: l.vehicle?.brand || '',
+      model: l.vehicle?.model || '',
+      registrationNumber: l.vehicle?.registrationNumber || '',
+    },
+    address: l.location?.address || '',
+    city: l.location?.city || '',
+    source: l.source || 'other',
+    serviceInterest: l.serviceInterest || [],
+    status: l.status || 'new',
+    leadBy: l.leadBy || '',
+    followUp: l.followUp?.date || l.followUp?.note ? { date: l.followUp.date || null, note: l.followUp.note || '' } : null,
+    remarks: remarks.slice(-5).reverse().map((r) => ({ text: r.text || '', at: r.createdAt || null })),
+    createdAt: l.createdAt || null,
+  };
+}
+
+function companyLeadQuery({ search, status, city, source } = {}) {
+  const q = { isDeleted: { $ne: true } };
+  const term = typeof search === 'string' ? search.trim().slice(0, 64) : '';
+  if (term) {
+    const rx = { $regex: escapeRegex(term), $options: 'i' };
+    const digits = digitsOf(term);
+    q.$or = [
+      { 'customer.name': rx },
+      { 'vehicle.brand': rx },
+      { 'vehicle.model': rx },
+      { 'vehicle.registrationNumber': rx },
+      { 'location.city': rx },
+      { leadBy: rx },
+      ...(digits.length >= 3 ? [{ 'customer.phone': { $regex: escapeRegex(digits) } }] : []),
+    ];
+  }
+  if (status && LEAD_STATUSES.includes(status)) q.status = status;
+  if (city) q['location.city'] = { $regex: `^${escapeRegex(String(city).trim())}$`, $options: 'i' };
+  if (source) q.source = String(source).slice(0, 60);
+  return q;
+}
+
+async function listCompanyLeads({ search, status, city, source, page = 1, limit = 25 } = {}) {
+  const { CompanyLead } = companyModels();
+  const size = Math.min(Math.max(Number.parseInt(limit, 10) || 25, 1), 100);
+  const p = Math.max(Number.parseInt(page, 10) || 1, 1);
+  const q = companyLeadQuery({ search, status, city, source });
+  const [items, total] = await Promise.all([
+    CompanyLead.find(q).sort({ createdAt: -1, _id: -1 }).skip((p - 1) * size).limit(size).lean(),
+    CompanyLead.countDocuments(q),
+  ]);
+  return { items: items.map(toCompanyLeadDTO), total, page: p, pages: Math.max(1, Math.ceil(total / size)), limit: size };
+}
+
+/** Values in use, for filters. */
+async function companyLeadFacets() {
+  const { CompanyLead } = companyModels();
+  const live = { isDeleted: { $ne: true } };
+  const [cities, sources, total] = await Promise.all([
+    CompanyLead.distinct('location.city', live),
+    CompanyLead.distinct('source', live),
+    CompanyLead.countDocuments(live),
+  ]);
+  const clean = (list) => [...new Set(list.filter(Boolean).map((x) => String(x).trim()))].sort((a, b) => a.localeCompare(b));
+  return { statuses: LEAD_STATUSES, cities: clean(cities), sources: clean(sources), total };
+}
+
+/** Company leads for a broadcast. selection: { ids } or { all, search?, status?, city?, source?, exclude? } */
+async function resolveCompanyLeadRecipients(selection = {}) {
+  const { CompanyLead } = companyModels();
+  let q;
+  if (selection.all) {
+    q = companyLeadQuery(selection);
+    const skip = (Array.isArray(selection.exclude) ? selection.exclude : []).filter((id) => mongoose.isValidObjectId(id));
+    if (skip.length) q._id = { $nin: skip };
+  } else {
+    const ids = (Array.isArray(selection.ids) ? selection.ids : []).filter((id) => mongoose.isValidObjectId(id));
+    if (!ids.length) return { recipients: [], skipped: 0 };
+    q = { _id: { $in: ids }, isDeleted: { $ne: true } };
+  }
+  const rows = await CompanyLead.find(q).select('customer').lean();
+  const recipients = [];
+  let skipped = 0;
+  for (const l of rows) {
+    const waId = toWaId(l.customer?.phone);
+    if (waId) recipients.push({ waId, name: l.customer?.name || '' });
+    else skipped += 1;
+  }
+  return { recipients, skipped };
+}
+
 module.exports = {
+  LEAD_STATUSES,
+  listCompanyLeads,
+  companyLeadFacets,
+  resolveCompanyLeadRecipients,
   toWaId,
   phoneVariants,
   fullName,

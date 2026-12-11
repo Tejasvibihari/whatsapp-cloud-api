@@ -2,11 +2,11 @@ const { Readable } = require('stream');
 const mongoose = require('mongoose');
 const ApiError = require('../../utils/ApiError');
 const { WhatsAppApiError, buildMessageBody, normalizeRecipient } = require('../../integrations/whatsapp');
-const AdminSettings = require('../admin/adminSettings.model');
 const WhatsAppMessage = require('../whatsapp/whatsappMessage.model');
 const { getClientForAdmin } = require('../whatsapp/whatsapp.credentials');
 const { toHttpError, errorFields } = require('../whatsapp/whatsapp.service');
 const { publish } = require('../../realtime/inboxEvents');
+const templateService = require('../templates/template.service');
 const Conversation = require('./conversation.model');
 const { WINDOW_MS, toConversationDTO, toMessageDTO, lastMessageFields } = require('./conversation.presenter');
 
@@ -242,64 +242,10 @@ async function startConversation(adminId, { phone, name }) {
 
 /* --------------------------------------------------------------- templates */
 
-const UNSUPPORTED_BUTTONS = new Set(['COPY_CODE', 'OTP', 'FLOW', 'CATALOG', 'MPM', 'SPM']);
-
-/**
- * Converts a Meta template to what the template picker shows. Returns null for
- * templates the inbox cannot fill in yet: media headers, header variables,
- * named variables, dynamic URL buttons and authentication (OTP) templates.
- */
-function toPickerTemplate(t) {
-  if (t.status !== 'APPROVED') return null;
-  const category = String(t.category || '').toLowerCase();
-  if (category === 'authentication') return null;
-
-  const part = (type) => (t.components || []).find((c) => c.type === type);
-  const header = part('HEADER');
-  const body = part('BODY');
-  const footer = part('FOOTER');
-  const buttons = part('BUTTONS')?.buttons || [];
-
-  if (!body?.text) return null;
-  if (/\{\{\s*[a-z_]/i.test(body.text)) return null; // named parameters
-  if (header && (header.format !== 'TEXT' || /\{\{/.test(header.text || ''))) return null;
-  if (buttons.some((b) => UNSUPPORTED_BUTTONS.has(b.type) || (b.type === 'URL' && /\{\{/.test(b.url || '')))) {
-    return null;
-  }
-
-  const varCount = new Set(body.text.match(/\{\{\d+\}\}/g) || []).size;
-  const sample = body.example?.body_text?.[0] || [];
-  return {
-    id: `${t.name}:${t.language}`,
-    name: t.name,
-    language: t.language,
-    category,
-    status: 'approved',
-    header: header?.text || null,
-    body: body.text,
-    footer: footer?.text || null,
-    buttons: buttons.map((b) => b.text).filter(Boolean),
-    sample: Array.from({ length: varCount }, (_, i) => String(sample[i] ?? '')),
-  };
-}
-
+/** Approved templates the inbox can send: { templates, skipped }. */
 async function listTemplates(adminId) {
-  const settings = await AdminSettings.findOne({ admin: adminId }).select('whatsappBusinessAccountId').lean();
-  const wabaId = settings?.whatsappBusinessAccountId;
-  if (!wabaId) {
-    throw new ApiError(400, 'Add your WhatsApp Business Account ID in Settings to load templates.');
-  }
-
-  const client = await getClientForAdmin(adminId);
-  let raw;
-  try {
-    raw = await client.listTemplates(wabaId);
-  } catch (error) {
-    throw toHttpError(error);
-  }
-
-  const approved = raw.filter((t) => t.status === 'APPROVED');
-  const templates = approved.map(toPickerTemplate).filter(Boolean);
+  const approved = await templateService.listTemplates(adminId, { status: 'approved' });
+  const templates = approved.filter((t) => t.sendable);
   return { templates, skipped: approved.length - templates.length };
 }
 

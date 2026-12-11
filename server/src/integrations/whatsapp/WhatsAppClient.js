@@ -131,11 +131,17 @@ class WhatsAppClient {
 
   /** Message templates of a WhatsApp Business Account (needs the WABA id, not the phone number id). */
   async listTemplates(wabaId, { limit = 200 } = {}) {
-    const fields = 'name,language,status,category,components';
-    const data = await this.#request(
-      'GET',
-      `${encodeURIComponent(wabaId)}/message_templates?fields=${fields}&limit=${limit}`
-    );
+    const base = 'name,language,status,category,components';
+    const get = (fields) =>
+      this.#request('GET', `${encodeURIComponent(wabaId)}/message_templates?fields=${fields}&limit=${limit}`);
+    let data;
+    try {
+      data = await get(`id,${base},rejected_reason`);
+    } catch (error) {
+      // Older API versions may not know the extra fields: fall back to the basics.
+      if (!(error instanceof WhatsAppApiError) || error.code !== 100) throw error;
+      data = await get(base);
+    }
     return data?.data ?? [];
   }
 
@@ -161,6 +167,47 @@ class WhatsAppClient {
       throw new WhatsAppApiError(`Media download failed with status ${response.status}`, { status: response.status });
     }
     return { response, mimeType: info.mime_type || response.headers.get('content-type'), size: info.file_size ?? null };
+  }
+
+  /** GET with a field list, falling back to `basic` when this API version rejects a field (error 100). */
+  async #getWithFallback(path, fields, basic) {
+    const sep = path.includes('?') ? '&' : '?';
+    try {
+      return await this.#request('GET', `${path}${sep}fields=${fields}`);
+    } catch (error) {
+      if (!(error instanceof WhatsAppApiError) || error.code !== 100 || !basic) throw error;
+      return this.#request('GET', `${path}${sep}fields=${basic}`);
+    }
+  }
+
+  /** The WhatsApp Business Account: name, review / verification status. */
+  async getBusinessAccount(wabaId) {
+    return this.#getWithFallback(
+      encodeURIComponent(wabaId),
+      'id,name,account_review_status,business_verification_status,currency,timezone_id',
+      'id,name'
+    );
+  }
+
+  /** Every phone number on the account, with health and sending limits. */
+  async listPhoneNumbers(wabaId) {
+    const data = await this.#getWithFallback(
+      `${encodeURIComponent(wabaId)}/phone_numbers`,
+      'id,display_phone_number,verified_name,quality_rating,code_verification_status,name_status,status,messaging_limit_tier,throughput,platform_type',
+      'id,display_phone_number,verified_name,quality_rating'
+    );
+    return data?.data ?? [];
+  }
+
+  /** Apps subscribed to this account's webhooks. Empty = no webhook events are delivered. */
+  async listSubscribedApps(wabaId) {
+    const data = await this.#request('GET', `${encodeURIComponent(wabaId)}/subscribed_apps`);
+    return data?.data ?? [];
+  }
+
+  /** Subscribes the app that owns this token to the account's webhooks. */
+  async subscribeApp(wabaId) {
+    return this.#request('POST', `${encodeURIComponent(wabaId)}/subscribed_apps`);
   }
 
   /** Cheap credential check: also returns the display number and quality rating. */

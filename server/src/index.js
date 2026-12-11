@@ -6,6 +6,7 @@ const { connectExternalDB, disconnectExternalDB } = require('./config/externalDb
 const app = require('./app');
 const { startWhatsAppWorker, stopWhatsAppWorker } = require('./queues/whatsapp.worker');
 const { closeWhatsAppQueue } = require('./queues/whatsapp.queue');
+const { startCampaignScheduler, stopCampaignScheduler } = require('./modules/campaigns/campaign.service');
 
 async function startServer() {
   try {
@@ -18,10 +19,13 @@ async function startServer() {
     if (env.queue.embeddedWorker) {
       startWhatsAppWorker();
     }
+    // Starts scheduled broadcasts when their time comes.
+    startCampaignScheduler();
 
     const shutdown = async (signal) => {
       console.log(`${signal} received, shutting down`);
       server.close();
+      stopCampaignScheduler();
       await stopWhatsAppWorker();
       await closeWhatsAppQueue();
       await disconnectExternalDB();

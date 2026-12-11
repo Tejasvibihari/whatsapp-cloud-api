@@ -14,4 +14,11 @@ export const companyService = {
   /** { userIds } or { all: true, search?, city?, exclude? } → { count, skipped, recipients } */
   recipients: (selection) => axiosClient.post(`${ENDPOINTS.COMPANY}/users/recipients`, selection).then(unwrap),
   brands: () => axiosClient.get(`${ENDPOINTS.COMPANY}/brands`).then(unwrap),
+  /** Leads from the company admin panel → { items, total, page, pages, limit } */
+  leads: ({ search, status, city, source, page = 1, limit = 25 } = {}) =>
+    axiosClient
+      .get(`${ENDPOINTS.COMPANY}/leads`, { params: { search: search || undefined, status: status || undefined, city: city || undefined, source: source || undefined, page, limit } })
+      .then(unwrap),
+  /** → { statuses, cities, sources, total } */
+  leadFacets: () => axiosClient.get(`${ENDPOINTS.COMPANY}/leads/facets`).then(unwrap),
 };

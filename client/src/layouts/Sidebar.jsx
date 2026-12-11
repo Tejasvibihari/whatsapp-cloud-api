@@ -3,14 +3,23 @@ import { PanelLeftClose, PanelLeftOpen, X } from 'lucide-react';
 import { Button } from '@/components/ui';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { useScrollLock } from '@/hooks/useScrollLock';
+import { useAuth } from '@/hooks/useAuth';
+import { ROLES } from '@/config/navigation';
 import { cn } from '@/utils/cn';
 import { BrandMark } from './BrandMark';
 import { SidebarNav } from './SidebarNav';
 
-const WORKSPACE = 'Saanjh Foods';
+/** The business this dashboard belongs to: the admin's business name (set in Settings → Profile). */
+function useWorkspaceName() {
+  const { user } = useAuth();
+  if (!user) return '';
+  if (user.role === ROLES.SUPER_ADMIN) return 'Super admin';
+  return user.businessName || user.name || '';
+}
 
 /** Desktop: fixed, collapsible rail. */
 export function DesktopSidebar({ collapsed, onToggle }) {
+  const workspace = useWorkspaceName();
   return (
     <aside
       className={cn(
@@ -20,7 +29,7 @@ export function DesktopSidebar({ collapsed, onToggle }) {
     >
       <div className={cn('flex h-14 shrink-0 items-center border-b border-line', collapsed ? 'justify-center' : 'px-4')}>
         <BrandMark compact={collapsed} />
-        {!collapsed && <span className="ml-auto truncate pl-2 text-xs text-ink-3">{WORKSPACE}</span>}
+        {!collapsed && workspace && <span className="ml-auto truncate pl-2 text-xs text-ink-3" title={workspace}>{workspace}</span>}
       </div>
       <SidebarNav collapsed={collapsed} />
       <div className={cn('border-t border-line p-3', collapsed && 'flex justify-center')}>
@@ -44,6 +53,7 @@ export function DesktopSidebar({ collapsed, onToggle }) {
 /** Mobile: off-canvas drawer with focus trap, Escape and scroll lock. */
 export function MobileSidebar({ open, onClose }) {
   const ref = useRef(null);
+  const workspace = useWorkspaceName();
   useFocusTrap(ref, open);
   useScrollLock(open);
   if (!open) return null;
@@ -65,7 +75,7 @@ export function MobileSidebar({ open, onClose }) {
           <Button variant="ghost" size="sm" iconOnly icon={X} aria-label="Close navigation" onClick={onClose} />
         </div>
         <SidebarNav collapsed={false} />
-        <p className="border-t border-line px-4 py-3 text-xs text-ink-3">{WORKSPACE}</p>
+        {workspace && <p className="border-t border-line px-4 py-3 text-xs text-ink-3">{workspace}</p>}
       </aside>
     </div>
   );

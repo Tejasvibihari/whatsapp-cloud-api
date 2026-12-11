@@ -29,6 +29,12 @@ export const whatsappService = {
     return data.data;
   },
 
+  /** The token Meta must send when it verifies the webhook callback URL. */
+  async saveWebhookToken(webhookVerifyToken) {
+    const { data } = await axiosClient.put(ENDPOINTS.ADMIN_SETTINGS, { webhookVerifyToken });
+    return data.data;
+  },
+
   async removeToken() {
     const { data } = await axiosClient.put(ENDPOINTS.ADMIN_SETTINGS, { metaAccessToken: null });
     return data.data;

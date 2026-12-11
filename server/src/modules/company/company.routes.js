@@ -14,5 +14,8 @@ router.post('/users/recipients', controller.recipients);
 router.get('/users/:id', controller.user);
 router.get('/users/:id/orders', controller.userOrders);
 router.get('/brands', controller.brands);
+// Leads recorded in the company admin panel (read-only).
+router.get('/leads', controller.leads);
+router.get('/leads/facets', controller.leadFacets);
 
 module.exports = router;

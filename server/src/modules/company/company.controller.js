@@ -34,4 +34,11 @@ const recipients = asyncHandler(async (req, res) => {
 
 const brands = asyncHandler(async (req, res) => ApiResponse.send(res, 200, 'Bike brands', await service.listBrands()));
 
-module.exports = { status, users, cities, user, userOrders, recipients, brands };
+const leads = asyncHandler(async (req, res) => {
+  const { search, status: leadStatus, city, source, page, limit } = req.query;
+  return ApiResponse.send(res, 200, 'Company leads', await service.listCompanyLeads({ search, status: leadStatus, city, source, page, limit }));
+});
+
+const leadFacets = asyncHandler(async (req, res) => ApiResponse.send(res, 200, 'Company lead filters', await service.companyLeadFacets()));
+
+module.exports = { status, users, cities, user, userOrders, recipients, brands, leads, leadFacets };

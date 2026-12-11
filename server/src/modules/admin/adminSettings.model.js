@@ -44,6 +44,11 @@ const adminSettingsSchema = new mongoose.Schema(
       default: '',
       trim: true,
     },
+    // When a webhook event for this number last reached the server.
+    lastWebhookAt: {
+      type: Date,
+      default: null,
+    },
     timezone: {
       type: String,
       default: 'UTC',

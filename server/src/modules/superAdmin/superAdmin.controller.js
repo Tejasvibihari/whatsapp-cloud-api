@@ -1,3 +1,5 @@
+const { updateProfile } = require('../admin/admin.service');
+const SuperAdmin = require('./superAdmin.model');
 const ApiResponse = require('../../utils/ApiResponse');
 const asyncHandler = require('../../utils/asyncHandler');
 const superAdminService = require('./superAdmin.service');
@@ -15,6 +17,11 @@ const register = asyncHandler(async (req, res) => {
 const login = asyncHandler(async (req, res) => {
   const result = await superAdminService.loginSuperAdmin(req.body);
   return ApiResponse.send(res, 200, 'Super admin logged in successfully', result);
+});
+
+const updateMe = asyncHandler(async (req, res) => {
+  const profile = await updateProfile(SuperAdmin, req.user._id, req.body || {}, ['name', 'email']);
+  return ApiResponse.send(res, 200, 'Profile updated', profile);
 });
 
 const getMe = asyncHandler(async (req, res) => {
@@ -61,6 +68,7 @@ module.exports = {
   register,
   login,
   getMe,
+  updateMe,
   changePassword,
   getSettings,
   updateSettings,

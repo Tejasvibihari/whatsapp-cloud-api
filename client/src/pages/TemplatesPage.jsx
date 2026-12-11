@@ -7,7 +7,6 @@ import { StatusBadge } from '@/components/common/StatusBadge';
 import { TEMPLATE_CATEGORIES, TEMPLATE_STATUS } from '@/constants/status';
 import { useAsync } from '@/hooks/useAsync';
 import { templateService } from '@/services/templateService';
-import { formatRelative } from '@/utils/format';
 import { TemplateDetailModal } from '@/features/templates/TemplateDetailModal';
 
 const CATEGORY_OPTIONS = Object.entries(TEMPLATE_CATEGORIES).map(([value, label]) => ({ value, label }));
@@ -25,7 +24,10 @@ const columns = [
   { key: 'category', header: 'Category', sortable: true, hideBelow: 'sm', render: (t) => <span className="text-ink-2">{TEMPLATE_CATEGORIES[t.category]}</span> },
   { key: 'language', header: 'Language', hideBelow: 'md', render: (t) => <span className="font-mono text-xs text-ink-2 uppercase">{t.language}</span> },
   { key: 'status', header: 'Status', sortable: true, render: (t) => <StatusBadge map={TEMPLATE_STATUS} status={t.status} /> },
-  { key: 'updatedAt', header: 'Updated', sortable: true, hideBelow: 'md', sortValue: (t) => new Date(t.updatedAt).getTime(), render: (t) => <span className="text-[13px] text-ink-2">{formatRelative(t.updatedAt)}</span> },
+  {
+    key: 'sendable', header: 'Broadcasts', hideBelow: 'md',
+    render: (t) => <span className="text-[13px] text-ink-2">{t.sendable ? 'Can send' : t.status === 'approved' ? 'Not supported yet' : '—'}</span>,
+  },
 ];
 
 export default function TemplatesPage() {
@@ -55,7 +57,7 @@ export default function TemplatesPage() {
     try {
       await templateService.sync();
       await reload();
-      toast.success('Templates synced', { description: 'Approval statuses match Meta' });
+      toast.success('Templates synced', { description: 'Showing the latest from your WhatsApp account' });
     } catch (err) {
       toast.error('Sync failed', { description: err.message });
     } finally {
@@ -87,7 +89,7 @@ export default function TemplatesPage() {
             columns={columns}
             data={rows}
             loading={loading}
-            initialSort={{ key: 'updatedAt', dir: 'desc' }}
+            initialSort={{ key: 'name', dir: 'asc' }}
             onRowClick={setOpen}
             emptyState={
               <EmptyState

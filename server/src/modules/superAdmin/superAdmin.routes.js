@@ -16,6 +16,7 @@ router.post('/register', validate(validateRegister), superAdminController.regist
 router.post('/login', validate(validateLogin), superAdminController.login);
 
 router.get('/me', authenticateSuperAdmin, superAdminController.getMe);
+router.patch('/me', authenticateSuperAdmin, superAdminController.updateMe);
 router.patch(
   '/change-password',
   authenticateSuperAdmin,

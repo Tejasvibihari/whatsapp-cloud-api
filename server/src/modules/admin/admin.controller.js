@@ -18,6 +18,11 @@ const getMe = asyncHandler(async (req, res) => {
   return ApiResponse.send(res, 200, 'Admin profile fetched', profile);
 });
 
+const updateMe = asyncHandler(async (req, res) => {
+  const profile = await adminService.updateAdminProfile(req.user._id, req.body || {});
+  return ApiResponse.send(res, 200, 'Profile updated', profile);
+});
+
 const changePassword = asyncHandler(async (req, res) => {
   await adminService.changePassword(req.user._id, req.body);
   return ApiResponse.send(res, 200, 'Password updated successfully');
@@ -41,6 +46,7 @@ module.exports = {
   register,
   login,
   getMe,
+  updateMe,
   changePassword,
   getSettings,
   updateSettings,

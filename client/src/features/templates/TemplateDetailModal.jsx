@@ -1,7 +1,6 @@
 import { Alert, Badge, Button, Modal } from '@/components/ui';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { TEMPLATE_CATEGORIES, TEMPLATE_STATUS } from '@/constants/status';
-import { formatDateTime } from '@/utils/format';
 import { TemplatePreview } from './TemplatePreview';
 
 /** Read-only template details: status, rejection reason, phone preview. */
@@ -10,7 +9,7 @@ export function TemplateDetailModal({ template, onClose }) {
     <Modal open={Boolean(template)} onClose={onClose} size="lg">
       {template && (
         <>
-          <Modal.Header title={<span className="font-mono">{template.name}</span>} description={`${TEMPLATE_CATEGORIES[template.category]} template · last updated ${formatDateTime(template.updatedAt)}`} />
+          <Modal.Header title={<span className="font-mono">{template.name}</span>} description={`${TEMPLATE_CATEGORIES[template.category] ?? template.category} template · ${template.language}`} />
           <Modal.Body className="flex flex-col gap-4">
             <div className="flex flex-wrap items-center gap-2">
               <StatusBadge map={TEMPLATE_STATUS} status={template.status} />
@@ -21,7 +20,12 @@ export function TemplateDetailModal({ template, onClose }) {
             </div>
             {template.status === 'rejected' && (
               <Alert variant="error" title="Rejected by Meta">
-                {template.rejectionReason}
+                {template.rejectionReason || 'Open Meta WhatsApp Manager to see why, then edit and resubmit it.'}
+              </Alert>
+            )}
+            {template.status === 'approved' && !template.sendable && template.unsupportedReason && (
+              <Alert variant="warning" title="Can’t be sent from this dashboard yet">
+                {template.unsupportedReason}
               </Alert>
             )}
             {template.status === 'pending' && (

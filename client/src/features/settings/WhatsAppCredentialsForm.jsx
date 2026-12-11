@@ -11,7 +11,7 @@ const PRESET_VERSIONS = ['v22.0', 'v21.0', 'v20.0', 'v19.0', 'v18.0'];
 const CUSTOM_OPTION = 'custom';
 
 /** Lets an admin enter the Phone Number ID, Graph API version and Cloud API access token. */
-export function WhatsAppCredentialsForm() {
+export function WhatsAppCredentialsForm({ onSaved }) {
   const toast = useToast();
   const { data, loading, error, reload } = useAsync(() => whatsappService.getCredentials(), []);
 
@@ -78,6 +78,7 @@ function CredentialsFields({ saved, onSaved, toast }) {
         metaAccessToken: form.metaAccessToken.trim(),
       });
       toast.success('WhatsApp credentials saved');
+      onSaved?.();
       setVerified(null);
       onSaved();
     } catch (err) {

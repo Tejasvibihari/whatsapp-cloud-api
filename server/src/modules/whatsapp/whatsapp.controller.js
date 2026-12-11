@@ -1,6 +1,7 @@
 const ApiResponse = require('../../utils/ApiResponse');
 const asyncHandler = require('../../utils/asyncHandler');
 const whatsappService = require('./whatsapp.service');
+const connectionService = require('./connection.service');
 
 const verify = asyncHandler(async (req, res) => {
   const info = await whatsappService.verifyConnection(req.user._id);
@@ -24,4 +25,12 @@ const getBatch = asyncHandler(async (req, res) => {
   return ApiResponse.send(res, 200, 'Batch status fetched', status);
 });
 
-module.exports = { verify, sendMessage, sendBulk, getBatch };
+const connection = asyncHandler(async (req, res) =>
+  ApiResponse.send(res, 200, 'WhatsApp connection', await connectionService.getConnection(req.user._id, { fresh: req.query.fresh === '1' }))
+);
+
+const subscribeWebhooks = asyncHandler(async (req, res) =>
+  ApiResponse.send(res, 200, 'Webhooks subscribed', await connectionService.subscribeWebhooks(req.user._id))
+);
+
+module.exports = { verify, sendMessage, sendBulk, getBatch, connection, subscribeWebhooks };

@@ -15,6 +15,8 @@ app.use(
     credentials: true,
   })
 );
+// Lead imports carry up to 10,000 rows from a spreadsheet.
+app.use('/api/v1/admin/leads/import', express.json({ limit: '8mb' }));
 app.use(
   express.json({
     limit: '1mb',

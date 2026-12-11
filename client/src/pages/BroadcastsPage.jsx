@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { Megaphone, MoreHorizontal, Plus, CalendarX } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { CalendarX, Megaphone, MoreHorizontal, Plus, Send, Trash2 } from 'lucide-react';
 import { Button, Card, ConfirmDialog, DataTable, Dropdown, EmptyState, PageHeader, Tabs, useToast } from '@/components/ui';
 import { ErrorState } from '@/components/common/ErrorState';
 import { SearchInput } from '@/components/common/SearchInput';
@@ -7,6 +7,7 @@ import { CAMPAIGN_STATUS } from '@/constants/status';
 import { useAccess } from '@/hooks/useAccess';
 import { useAsync } from '@/hooks/useAsync';
 import { campaignService } from '@/services/campaignService';
+import { formatNumber } from '@/utils/format';
 import { campaignColumns as col } from '@/features/broadcast/campaignColumns';
 import { CreateCampaignModal } from '@/features/broadcast/CreateCampaignModal';
 
@@ -20,12 +21,23 @@ export default function BroadcastsPage() {
   const [query, setQuery] = useState('');
   const [creating, setCreating] = useState(false);
   const [cancelling, setCancelling] = useState(null);
+  const [deleting, setDeleting] = useState(null);
   const [busy, setBusy] = useState(false);
+
+  // Delivery numbers change as WhatsApp reports back: refresh quietly while anything is sending.
+  const live = (data ?? []).some((c) => c.status === 'sending' || c.status === 'scheduled');
+  useEffect(() => {
+    if (!live) return undefined;
+    const t = setInterval(() => {
+      campaignService.list().then(setData).catch(() => {});
+    }, 10000);
+    return () => clearInterval(t);
+  }, [live, setData]);
 
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase();
     return (data ?? []).filter(
-      (c) => (filter === 'all' || c.status === filter) && (!q || c.name.toLowerCase().includes(q) || c.templateName.includes(q)),
+      (c) => (filter === 'all' || c.status === filter) && (!q || c.name.toLowerCase().includes(q) || (c.templateName || '').includes(q)),
     );
   }, [data, filter, query]);
 
@@ -49,6 +61,31 @@ export default function BroadcastsPage() {
     }
   };
 
+  const sendDraft = async (c) => {
+    try {
+      const updated = await campaignService.send(c.id);
+      setData((list) => list.map((x) => (x.id === updated.id ? updated : x)));
+      if (updated.status === 'failed') toast.error('Broadcast didn’t start', { description: updated.failureReason });
+      else toast.success('Broadcast is sending', { description: `${updated.name} · ${formatNumber(updated.recipients)} recipients` });
+    } catch (err) {
+      toast.error('Not sent', { description: err.message });
+    }
+  };
+
+  const confirmDelete = async () => {
+    setBusy(true);
+    try {
+      await campaignService.remove(deleting.id);
+      setData((list) => list.filter((c) => c.id !== deleting.id));
+      toast.success('Broadcast deleted');
+      setDeleting(null);
+    } catch (err) {
+      toast.error('Not deleted', { description: err.message });
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const columns = [
     col.name, col.status, col.recipients, col.delivered, col.read, col.scheduledAt,
     {
@@ -58,7 +95,12 @@ export default function BroadcastsPage() {
       render: (c) => (
         <Dropdown
           label={`Actions for ${c.name}`}
-          items={[{ id: 'cancel', label: 'Cancel schedule', icon: CalendarX, tone: 'danger', disabled: c.status !== 'scheduled', onSelect: () => setCancelling(c) }]}
+          items={[
+            { id: 'send', label: 'Send now', icon: Send, disabled: c.status !== 'draft', onSelect: () => sendDraft(c) },
+            { id: 'cancel', label: 'Cancel schedule', icon: CalendarX, disabled: c.status !== 'scheduled', onSelect: () => setCancelling(c) },
+            { divider: true },
+            { id: 'delete', label: 'Delete', icon: Trash2, tone: 'danger', disabled: c.status === 'sending', onSelect: () => setDeleting(c) },
+          ]}
           trigger={({ triggerProps }) => <Button {...triggerProps} variant="ghost" size="sm" iconOnly icon={MoreHorizontal} aria-label={`Actions for ${c.name}`} />}
         />
       ),
@@ -73,7 +115,7 @@ export default function BroadcastsPage() {
 
   return (
     <>
-      <PageHeader description="Send an approved template to many contacts at once. Recipients must have opted in." actions={newButton} />
+      <PageHeader description="Send an approved WhatsApp template to your company customers or inbox contacts. Recipients must have opted in." actions={newButton} />
       {error ? (
         <ErrorState error={error} onRetry={reload} what="campaigns" />
       ) : (
@@ -92,7 +134,7 @@ export default function BroadcastsPage() {
               <EmptyState
                 icon={Megaphone}
                 title={query || filter !== 'all' ? 'No campaigns match' : 'No broadcasts yet'}
-                description={query || filter !== 'all' ? 'Try another status or search term.' : 'Create a campaign to message a tagged audience with an approved template.'}
+                description={query || filter !== 'all' ? 'Try another status or search term.' : 'Send an approved template to customers from your company database or to people in your inbox.'}
                 action={!query && filter === 'all' && newButton}
               />
             }
@@ -100,7 +142,16 @@ export default function BroadcastsPage() {
         </Card>
       )}
 
-      <CreateCampaignModal open={creating} onClose={() => setCreating(false)} onCreated={(c) => setData((list) => [c, ...list])} />
+      {creating && <CreateCampaignModal onClose={() => setCreating(false)} onCreated={(c) => setData((list) => [c, ...(list ?? [])])} />}
+      <ConfirmDialog
+        open={Boolean(deleting)}
+        title="Delete this broadcast?"
+        description={deleting && `${deleting.name} is removed from this list. Messages already sent stay in your customers’ chats.`}
+        confirmLabel="Delete broadcast"
+        loading={busy}
+        onConfirm={confirmDelete}
+        onCancel={() => setDeleting(null)}
+      />
       <ConfirmDialog
         open={Boolean(cancelling)}
         title="Cancel this scheduled broadcast?"

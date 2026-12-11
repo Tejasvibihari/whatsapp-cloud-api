@@ -12,6 +12,7 @@ export const campaignColumns = {
       <div className="min-w-48">
         <p className="font-medium text-ink">{c.name}</p>
         <p className="font-mono text-xs text-ink-3">{c.templateName}</p>
+        {c.failureReason && <p className="mt-0.5 max-w-sm text-xs text-danger">{c.failureReason}</p>}
       </div>
     ),
   },

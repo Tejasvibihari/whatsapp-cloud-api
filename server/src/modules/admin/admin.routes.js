@@ -13,6 +13,7 @@ const router = express.Router();
 router.post('/login', validate(validateLogin), adminController.login);
 
 router.get('/me', authenticateAdmin, adminController.getMe);
+router.patch('/me', authenticateAdmin, adminController.updateMe);
 router.patch(
   '/change-password',
   authenticateAdmin,

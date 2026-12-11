@@ -11,6 +11,10 @@ router.use(authenticateAdmin);
 // Checks the saved Phone Number ID + token against Meta.
 router.post('/verify', controller.verify);
 
+// Live account health from Meta (cached for a minute; ?fresh=1 skips the cache).
+router.get('/connection', controller.connection);
+router.post('/connection/subscribe', controller.subscribeWebhooks);
+
 // One message, sent immediately (used for test sends and, later, live chat / bot replies).
 router.post('/messages', validate(validateSendMessage), controller.sendMessage);
 

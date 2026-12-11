@@ -5,6 +5,7 @@ const Admin = require('./admin.model');
 const AdminSettings = require('./adminSettings.model');
 const { normalizeMobile } = require('./admin.validation');
 const { encrypt } = require('../../utils/crypto');
+const connectionService = require('../whatsapp/connection.service');
 
 const ALLOWED_SETTINGS_FIELDS = [
   'whatsappPhoneNumberId',
@@ -142,8 +143,37 @@ async function updateSettings(adminId, payload) {
     { returnDocument: 'after', upsert: true, runValidators: true }
   );
 
+  connectionService.forget(adminId);
   return settings;
 }
+
+/** Updates name / email (and for admins mobile number and business name). */
+async function updateProfile(Model, id, body, fields) {
+  const doc = await Model.findById(id);
+  if (!doc) throw new ApiError(404, 'Account not found');
+  for (const f of fields) {
+    if (body[f] === undefined) continue;
+    let v = typeof body[f] === 'string' ? body[f].trim() : body[f];
+    if (f === 'email') v = v ? String(v).toLowerCase() : undefined;
+    if (f === 'mobileNumber') v = v ? normalizeMobile(v) : undefined;
+    doc[f] = v;
+  }
+  if (!doc.name || doc.name.length < 2) throw new ApiError(400, 'Name must be at least 2 characters');
+  try {
+    await doc.save();
+  } catch (error) {
+    if (error.code === 11000) {
+      const field = Object.keys(error.keyPattern || {})[0] === 'mobileNumber' ? 'mobile number' : 'email';
+      throw new ApiError(409, `That ${field} is already used by another account.`);
+    }
+    if (error.name === 'ValidationError') throw new ApiError(400, Object.values(error.errors)[0].message);
+    throw error;
+  }
+  return doc;
+}
+
+const updateAdminProfile = (adminId, body) => updateProfile(Admin, adminId, body, ['name', 'email', 'mobileNumber', 'businessName']);
+
 
 module.exports = {
   registerAdmin,
@@ -152,4 +182,6 @@ module.exports = {
   changePassword,
   getSettings,
   updateSettings,
+  updateAdminProfile,
+  updateProfile,
 };

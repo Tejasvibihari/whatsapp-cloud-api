@@ -223,6 +223,8 @@ async function processPayload(body) {
         console.warn(`[webhook] no admin has phone number id ${phoneNumberId}; event ignored`);
         continue;
       }
+      // Webhook health for the dashboard header and Settings.
+      await AdminSettings.updateMany({ whatsappPhoneNumberId: String(phoneNumberId) }, { $set: { lastWebhookAt: new Date() } }).catch(() => {});
 
       const names = new Map((value.contacts || []).map((c) => [c.wa_id, c.profile?.name || '']));
       for (const { admin } of owners) {

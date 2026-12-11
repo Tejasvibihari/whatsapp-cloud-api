@@ -82,6 +82,10 @@ function validateUpdateSettings(body) {
   if (typeof token === 'string' && /\s/.test(token.trim())) {
     errors.push('Access token cannot contain spaces');
   }
+  const verify = body.webhookVerifyToken;
+  if (verify !== undefined && verify !== '' && !/^[A-Za-z0-9_-]{8,100}$/.test(String(verify))) {
+    errors.push('Webhook verify token must be 8-100 letters, numbers, "-" or "_"');
+  }
   return errors;
 }
 

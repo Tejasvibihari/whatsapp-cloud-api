@@ -4,6 +4,8 @@ export const TEMPLATE_STATUS = {
   approved: { label: 'Approved', tone: 'accent' },
   pending: { label: 'In review', tone: 'warning' },
   rejected: { label: 'Rejected', tone: 'danger' },
+  paused: { label: 'Paused', tone: 'warning' },
+  disabled: { label: 'Disabled', tone: 'neutral' },
 };
 
 export const CAMPAIGN_STATUS = {

@@ -1,21 +1,16 @@
-import { mockRequest } from './mock/request';
-import { templates } from './mock/data/templates';
+import axiosClient from '@/api/axiosClient';
+import { ENDPOINTS } from '@/api/endpoints';
 
-/**
- * Real API:
- *   list: GET  /templates            (proxied from Graph API /{waba-id}/message_templates)
- *   sync: POST /templates/sync       (pulls latest approval status from Meta)
- */
+const unwrap = ({ data }) => data.data;
+
+/** Message templates, read live from your WhatsApp Business Account on Meta. */
 export const templateService = {
-  list({ status } = {}) {
-    return mockRequest('templates', () =>
-      templates
-        .filter((t) => !status || t.status === status)
-        .sort((a, b) => new Date(b.updatedAt) - new Date(a.updatedAt)),
-    );
-  },
+  /** → [{ id, name, language, category, status, header, body, footer, buttons, sample, variableCount, sendable, unsupportedReason, rejectionReason }] */
+  list: ({ status } = {}) => axiosClient.get(ENDPOINTS.TEMPLATES, { params: { status: status || undefined } }).then(unwrap),
 
-  sync() {
-    return mockRequest('templates', () => ({ syncedAt: new Date().toISOString(), changed: 0 }), { ms: 1200 });
+  /** Templates are always fetched fresh from Meta, so a sync is a re-fetch. */
+  async sync() {
+    const list = await templateService.list();
+    return { syncedAt: new Date().toISOString(), count: list.length };
   },
 };

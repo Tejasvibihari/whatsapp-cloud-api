@@ -96,6 +96,25 @@ const schemas = {
     'bookingslots',
   ],
   BikeProfile: [new Schema({ user: ObjectId, brand: String, model: String, cc: Number, bs: String }, loose), 'bikeprofiles'],
+  // Leads the company team records in its admin panel (read-only here).
+  CompanyLead: [
+    new Schema(
+      {
+        customer: { name: String, phone: String },
+        vehicle: { brand: String, model: String, registrationNumber: String },
+        location: { address: String, city: String },
+        source: String,
+        serviceInterest: [String],
+        status: String,
+        remarks: [{ text: String, createdAt: Date }],
+        leadBy: String,
+        followUp: { date: Date, note: String },
+        isDeleted: Boolean,
+      },
+      loose
+    ),
+    'leads',
+  ],
 };
 
 const cache = new WeakMap();
