@@ -3,6 +3,8 @@ import { PageHeader, Tabs } from '@/components/ui';
 import { ProfileForm } from '@/features/settings/ProfileForm';
 import { PasswordForm } from '@/features/settings/PasswordForm';
 import { ConnectionPanel } from '@/features/settings/ConnectionPanel';
+import { WhatsAppCredentialsForm } from '@/features/settings/WhatsAppCredentialsForm';
+import { useAccess } from '@/hooks/useAccess';
 
 const TABS = [
   { id: 'profile', label: 'Profile' },
@@ -11,6 +13,7 @@ const TABS = [
 
 export default function SettingsPage() {
   const [params, setParams] = useSearchParams();
+  const { can } = useAccess();
   const tab = TABS.some((t) => t.id === params.get('tab')) ? params.get('tab') : 'profile';
 
   return (
@@ -23,7 +26,10 @@ export default function SettingsPage() {
             <PasswordForm />
           </div>
         ) : (
-          <ConnectionPanel />
+          <div className="flex flex-col gap-4 sm:gap-6">
+            {can('whatsapp.credentials') && <WhatsAppCredentialsForm />}
+            <ConnectionPanel />
+          </div>
         )}
       </Tabs>
     </>

@@ -1,28 +1,41 @@
+import axiosClient from '@/api/axiosClient';
+import { ENDPOINTS } from '@/api/endpoints';
 import { STORAGE_KEYS } from '@/config/app';
-import { mockRequest } from './mock/request';
-import { DEMO_ACCOUNTS } from './mock/data/users';
+import { ROLES } from '@/config/navigation';
 
 /**
- * Auth API. Real backend swap:
- *   login:  return (await axiosClient.post(ENDPOINTS.AUTH_LOGIN, { identifier, password })).data
- *   logout: await axiosClient.post(ENDPOINTS.AUTH_LOGOUT)
- * Both must resolve to { token, user: { id, name, email, role } }.
+ * Authentication API service for Super Admin and Admin roles.
  */
 export const authService = {
-  async login({ identifier, password }) {
-    return mockRequest('auth', () => {
-      const id = identifier.trim().toLowerCase();
-      const account = DEMO_ACCOUNTS.find((a) => a.email === id || a.username === id);
-      if (!account || account.password !== password) {
-        throw new Error('The username or password is incorrect.');
-      }
-      const { password: _omit, ...user } = account;
-      return { token: `mock.${account.id}.${Date.now().toString(36)}`, user };
-    }, { ms: 700 });
+  async login({ role = ROLES.ADMIN, identifier, password }) {
+    const trimmedIdentifier = identifier.trim();
+
+    if (role === ROLES.SUPER_ADMIN) {
+      const response = await axiosClient.post(ENDPOINTS.SUPER_ADMIN_LOGIN, {
+        email: trimmedIdentifier,
+        password,
+      });
+      const { token, superAdmin, settings } = response.data.data;
+      return { token, user: superAdmin, settings };
+    }
+
+    const response = await axiosClient.post(ENDPOINTS.ADMIN_LOGIN, {
+      identifier: trimmedIdentifier,
+      password,
+    });
+    const { token, admin, settings } = response.data.data;
+    return { token, user: admin, settings };
+  },
+
+  async fetchProfile(role) {
+    const endpoint =
+      role === ROLES.SUPER_ADMIN ? ENDPOINTS.SUPER_ADMIN_ME : ENDPOINTS.ADMIN_ME;
+    const response = await axiosClient.get(endpoint);
+    return response.data.data;
   },
 
   async logout() {
-    return mockRequest('auth', undefined, { ms: 150 });
+    sessionStore.clear();
   },
 };
 

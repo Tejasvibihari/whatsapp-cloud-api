@@ -1,8 +1,13 @@
+const crypto = require('crypto');
 const ApiError = require('../../utils/ApiError');
+const env = require('../../config/env');
 const { ROLES } = require('../../constants/roles');
 const { signAuthToken } = require('../../utils/jwt');
 const SuperAdmin = require('./superAdmin.model');
 const SuperSettings = require('./superSettings.model');
+const Admin = require('../admin/admin.model');
+const AdminSettings = require('../admin/adminSettings.model');
+const { normalizeMobile } = require('../admin/admin.validation');
 
 const ALLOWED_SETTINGS_FIELDS = [
   'platformName',
@@ -14,7 +19,21 @@ const ALLOWED_SETTINGS_FIELDS = [
   'webhookBaseUrl',
 ];
 
-async function registerSuperAdmin({ name, email, password }) {
+function verifySignupPin(providedPin) {
+  const expected = env.superAdminSignupPin;
+  if (!expected) {
+    throw new ApiError(500, 'Super admin signup PIN is not configured');
+  }
+  const a = Buffer.from(String(providedPin).trim());
+  const b = Buffer.from(expected);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+    throw new ApiError(403, 'Invalid signup PIN');
+  }
+}
+
+async function registerSuperAdmin({ name, email, password, signupPin }) {
+  verifySignupPin(signupPin);
+
   const normalizedEmail = email.toLowerCase().trim();
   const existing = await SuperAdmin.findOne({ email: normalizedEmail });
   if (existing) {
@@ -118,6 +137,96 @@ async function updateSettings(superAdminId, payload) {
   return settings;
 }
 
+function resolveAdminContact({ identifier, email, mobileNumber }) {
+  let resolvedEmail = email ? email.toLowerCase().trim() : undefined;
+  let resolvedMobile = mobileNumber ? normalizeMobile(mobileNumber) : undefined;
+
+  if (identifier && String(identifier).trim()) {
+    const trimmed = String(identifier).trim();
+    if (trimmed.includes('@')) {
+      resolvedEmail = trimmed.toLowerCase();
+    } else {
+      resolvedMobile = normalizeMobile(trimmed);
+    }
+  }
+
+  return {
+    email: resolvedEmail || undefined,
+    mobileNumber: resolvedMobile || undefined,
+  };
+}
+
+function formatAdminRecord(adminDoc) {
+  const obj = adminDoc.toJSON ? adminDoc.toJSON() : adminDoc;
+  return {
+    ...obj,
+    id: obj._id.toString(),
+    status: obj.isActive ? 'active' : 'suspended',
+    lastActiveAt: obj.lastLoginAt || null,
+  };
+}
+
+async function listAdmins() {
+  const admins = await Admin.find({}).sort({ createdAt: -1 });
+  return admins.map(formatAdminRecord);
+}
+
+async function createAdmin(superAdminId, payload) {
+  const { name, password, businessName } = payload;
+  const { email, mobileNumber } = resolveAdminContact(payload);
+
+  const orConditions = [];
+  if (email) orConditions.push({ email });
+  if (mobileNumber) orConditions.push({ mobileNumber });
+
+  if (orConditions.length > 0) {
+    const existing = await Admin.findOne({ $or: orConditions });
+    if (existing) {
+      const conflictField =
+        email && existing.email === email ? 'email' : 'mobile number';
+      throw new ApiError(409, `Admin with this ${conflictField} already exists`);
+    }
+  }
+
+  const admin = await Admin.create({
+    name: name.trim(),
+    ...(email && { email }),
+    ...(mobileNumber && { mobileNumber }),
+    password,
+    businessName: businessName ? businessName.trim() : '',
+    createdBy: superAdminId,
+  });
+
+  await AdminSettings.create({ admin: admin._id });
+
+  return formatAdminRecord(admin);
+}
+
+async function updateAdminStatus(adminId, { status, isActive }) {
+  const nextIsActive =
+    typeof isActive === 'boolean' ? isActive : status === 'active';
+
+  const admin = await Admin.findByIdAndUpdate(
+    adminId,
+    { $set: { isActive: nextIsActive } },
+    { returnDocument: 'after', runValidators: true }
+  );
+
+  if (!admin) {
+    throw new ApiError(404, 'Admin not found');
+  }
+
+  return formatAdminRecord(admin);
+}
+
+async function deleteAdmin(adminId) {
+  const admin = await Admin.findByIdAndDelete(adminId);
+  if (!admin) {
+    throw new ApiError(404, 'Admin not found');
+  }
+  await AdminSettings.deleteOne({ admin: admin._id });
+}
+
 module.exports = {
   registerSuperAdmin,
   loginSuperAdmin,
@@ -125,4 +234,8 @@ module.exports = {
   changePassword,
   getSettings,
   updateSettings,
+  listAdmins,
+  createAdmin,
+  updateAdminStatus,
+  deleteAdmin,
 };

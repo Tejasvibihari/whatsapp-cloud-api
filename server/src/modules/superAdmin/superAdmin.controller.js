@@ -37,6 +37,26 @@ const updateSettings = asyncHandler(async (req, res) => {
   return ApiResponse.send(res, 200, 'Super settings updated', settings);
 });
 
+const listAdmins = asyncHandler(async (req, res) => {
+  const admins = await superAdminService.listAdmins();
+  return ApiResponse.send(res, 200, 'Admins fetched successfully', admins);
+});
+
+const createAdmin = asyncHandler(async (req, res) => {
+  const admin = await superAdminService.createAdmin(req.user._id, req.body);
+  return ApiResponse.send(res, 201, 'Admin created successfully', admin);
+});
+
+const updateAdminStatus = asyncHandler(async (req, res) => {
+  const admin = await superAdminService.updateAdminStatus(req.params.id, req.body);
+  return ApiResponse.send(res, 200, 'Admin status updated', admin);
+});
+
+const deleteAdmin = asyncHandler(async (req, res) => {
+  await superAdminService.deleteAdmin(req.params.id);
+  return ApiResponse.send(res, 200, 'Admin deleted successfully');
+});
+
 module.exports = {
   register,
   login,
@@ -44,4 +64,8 @@ module.exports = {
   changePassword,
   getSettings,
   updateSettings,
+  listAdmins,
+  createAdmin,
+  updateAdminStatus,
+  deleteAdmin,
 };

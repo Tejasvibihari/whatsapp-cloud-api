@@ -4,10 +4,12 @@ const { signAuthToken } = require('../../utils/jwt');
 const Admin = require('./admin.model');
 const AdminSettings = require('./adminSettings.model');
 const { normalizeMobile } = require('./admin.validation');
+const { encrypt } = require('../../utils/crypto');
 
 const ALLOWED_SETTINGS_FIELDS = [
   'whatsappPhoneNumberId',
   'whatsappBusinessAccountId',
+  'whatsappGraphApiVersion',
   'metaAccessToken',
   'webhookVerifyToken',
   'autoReplyEnabled',
@@ -118,6 +120,19 @@ async function updateSettings(adminId, payload) {
   for (const field of ALLOWED_SETTINGS_FIELDS) {
     if (payload[field] !== undefined) {
       updates[field] = payload[field];
+    }
+  }
+
+  // The token is write-only: encrypted at rest, never returned by the API.
+  // Leave it out (or send "") to keep the saved one; send null to remove it.
+  if ('metaAccessToken' in updates) {
+    const token = updates.metaAccessToken;
+    if (token === null) {
+      updates.metaAccessToken = '';
+    } else if (typeof token === 'string' && token.trim()) {
+      updates.metaAccessToken = encrypt(token.trim());
+    } else {
+      delete updates.metaAccessToken;
     }
   }
 

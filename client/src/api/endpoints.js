@@ -1,8 +1,15 @@
-// Backend endpoints, for when the mock services are swapped for real calls.
 export const ENDPOINTS = {
   HEALTH: '/health',
-  AUTH_LOGIN: '/auth/login',
-  AUTH_LOGOUT: '/auth/logout',
+  SUPER_ADMIN_LOGIN: '/v1/super-admin/login',
+  SUPER_ADMIN_REGISTER: '/v1/super-admin/register',
+  SUPER_ADMIN_ME: '/v1/super-admin/me',
+  SUPER_ADMIN_SETTINGS: '/v1/super-admin/settings',
+  SUPER_ADMIN_ADMINS: '/v1/super-admin/admins',
+  ADMIN_LOGIN: '/v1/admin/login',
+  ADMIN_REGISTER: '/v1/admin/register',
+  ADMIN_ME: '/v1/admin/me',
+  ADMIN_SETTINGS: '/v1/admin/settings',
+  WHATSAPP_VERIFY: '/v1/admin/whatsapp/verify',
   ANALYTICS_OVERVIEW: '/analytics/overview',
   CONVERSATIONS: '/conversations',
   CAMPAIGNS: '/campaigns',

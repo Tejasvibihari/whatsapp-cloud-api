@@ -1,0 +1,21 @@
+const express = require('express');
+const validate = require('../../middlewares/validate.middleware');
+const { authenticateAdmin } = require('../../middlewares/auth.middleware');
+const controller = require('./whatsapp.controller');
+const { validateSendMessage, validateBulkMessage } = require('./whatsapp.validation');
+
+const router = express.Router();
+
+router.use(authenticateAdmin);
+
+// Checks the saved Phone Number ID + token against Meta.
+router.post('/verify', controller.verify);
+
+// One message, sent immediately (used for test sends and, later, live chat / bot replies).
+router.post('/messages', validate(validateSendMessage), controller.sendMessage);
+
+// Many messages, processed by the queue worker (used for broadcasts).
+router.post('/messages/bulk', validate(validateBulkMessage), controller.sendBulk);
+router.get('/batches/:batchId', controller.getBatch);
+
+module.exports = router;

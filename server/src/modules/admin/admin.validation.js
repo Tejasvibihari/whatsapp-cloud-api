@@ -61,8 +61,33 @@ function validateChangePassword(body) {
   return errors;
 }
 
+function validateUpdateSettings(body) {
+  const errors = [];
+  const idFields = {
+    whatsappPhoneNumberId: 'Phone Number ID',
+    whatsappBusinessAccountId: 'WhatsApp Business Account ID',
+  };
+
+  for (const [field, label] of Object.entries(idFields)) {
+    const value = body[field];
+    if (value !== undefined && value !== '' && !/^\d{5,25}$/.test(String(value).trim())) {
+      errors.push(`${label} must contain only digits`);
+    }
+  }
+
+  const token = body.metaAccessToken;
+  if (token !== undefined && token !== null && typeof token !== 'string') {
+    errors.push('Access token must be a string');
+  }
+  if (typeof token === 'string' && /\s/.test(token.trim())) {
+    errors.push('Access token cannot contain spaces');
+  }
+  return errors;
+}
+
 module.exports = {
   normalizeMobile,
+  validateUpdateSettings,
   validateRegister,
   validateLogin,
   validateChangePassword,

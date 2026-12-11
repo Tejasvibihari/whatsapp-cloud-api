@@ -13,18 +13,23 @@ const adminSchema = new mongoose.Schema(
     },
     email: {
       type: String,
-      required: [true, 'Email is required'],
       unique: true,
+      sparse: true,
       lowercase: true,
       trim: true,
       match: [/^\S+@\S+\.\S+$/, 'Please provide a valid email address'],
     },
     mobileNumber: {
       type: String,
-      required: [true, 'Mobile number is required'],
       unique: true,
+      sparse: true,
       trim: true,
       match: [/^\+?[0-9]{7,15}$/, 'Please provide a valid mobile number'],
+    },
+    createdBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'SuperAdmin',
+      default: null,
     },
     password: {
       type: String,

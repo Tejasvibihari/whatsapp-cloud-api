@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { decrypt } = require('../../utils/crypto');
 
 const adminSettingsSchema = new mongoose.Schema(
   {
@@ -17,6 +18,12 @@ const adminSettingsSchema = new mongoose.Schema(
       type: String,
       default: '',
       trim: true,
+    },
+    whatsappGraphApiVersion: {
+      type: String,
+      default: 'v21.0',
+      trim: true,
+      match: [/^v\d+\.\d+$/, 'Graph API version must look like v21.0'],
     },
     metaAccessToken: {
       type: String,
@@ -45,6 +52,24 @@ const adminSettingsSchema = new mongoose.Schema(
   },
   {
     timestamps: true,
+    toJSON: {
+      // The access token never leaves the server. The dashboard only learns
+      // whether one is saved and its last 4 characters.
+      transform(doc, ret) {
+        const stored = ret.metaAccessToken;
+        delete ret.metaAccessToken;
+        ret.hasMetaAccessToken = Boolean(stored);
+        ret.metaAccessTokenLast4 = '';
+        if (stored) {
+          try {
+            ret.metaAccessTokenLast4 = decrypt(stored).slice(-4);
+          } catch {
+            ret.metaAccessTokenLast4 = '';
+          }
+        }
+        return ret;
+      },
+    },
   }
 );
 

@@ -29,6 +29,7 @@ export const ROLE_LABELS = {
 
 const EVERYONE = [ROLES.SUPER_ADMIN, ROLES.ADMIN];
 const SUPER_ONLY = [ROLES.SUPER_ADMIN];
+const ADMIN_ONLY = [ROLES.ADMIN];
 
 /** Sidebar groups, in display order. `label: null` renders without a heading. */
 export const NAV_SECTIONS = [
@@ -60,6 +61,7 @@ export const APP_ROUTES = [
 /** Actions inside pages that are narrower than the page itself. */
 export const PERMISSIONS = {
   'connection.manage': SUPER_ONLY,
+  'whatsapp.credentials': ADMIN_ONLY,
   'users.manage': SUPER_ONLY,
   'credentials.rotate': SUPER_ONLY,
   'campaigns.create': EVERYONE,

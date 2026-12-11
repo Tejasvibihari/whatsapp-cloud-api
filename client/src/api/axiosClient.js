@@ -2,8 +2,7 @@ import axios from 'axios';
 import { sessionStore } from '@/services/authService';
 
 /**
- * HTTP client for the real backend. The mock services in src/services/ don't use it yet;
- * swap a service method's mockRequest(...) call for axiosClient.get/post(...) when the endpoint exists.
+ * HTTP client for the backend API.
  */
 const axiosClient = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL || '/api',
@@ -27,7 +26,10 @@ axiosClient.interceptors.request.use(
 axiosClient.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error.response?.status === 401) {
+    if (
+      error.response?.status === 401 &&
+      !error.config?.url?.includes('/login')
+    ) {
       sessionStore.clear();
       if (window.location.pathname !== '/login') window.location.assign('/login');
     }
