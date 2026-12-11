@@ -15,7 +15,15 @@ app.use(
     credentials: true,
   })
 );
-app.use(express.json({ limit: '1mb' }));
+app.use(
+  express.json({
+    limit: '1mb',
+    // Keep the exact bytes: the WhatsApp webhook signature is computed over them.
+    verify(req, res, buf) {
+      req.rawBody = buf;
+    },
+  })
+);
 
 app.use('/api', routes);
 

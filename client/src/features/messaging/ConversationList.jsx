@@ -1,11 +1,26 @@
-import { useMemo, useState } from 'react';
-import { Inbox } from 'lucide-react';
-import { Avatar, EmptyState, Skeleton } from '@/components/ui';
+import { Inbox, MessageSquarePlus } from 'lucide-react';
+import { Avatar, Button, EmptyState, Skeleton } from '@/components/ui';
 import { DeliveryTicks } from '@/components/common/DeliveryTicks';
 import { ErrorState } from '@/components/common/ErrorState';
 import { SearchInput } from '@/components/common/SearchInput';
 import { cn } from '@/utils/cn';
 import { formatRelative } from '@/utils/format';
+
+const LIVE = {
+  live: { label: 'Live', dot: 'bg-accent', hint: 'New messages appear instantly.' },
+  connecting: { label: 'Connecting', dot: 'bg-ink-3', hint: 'Connecting to live updates…' },
+  reconnecting: { label: 'Reconnecting', dot: 'bg-warning', hint: 'Live updates paused. Reconnecting…' },
+};
+
+function LiveIndicator({ status }) {
+  const s = LIVE[status] ?? LIVE.connecting;
+  return (
+    <span role="status" title={s.hint} className="inline-flex items-center gap-1.5 text-xs text-ink-3">
+      <span aria-hidden="true" className={cn('size-1.5 rounded-full', s.dot)} />
+      {s.label}
+    </span>
+  );
+}
 
 function Row({ c, active, onSelect }) {
   const last = c.lastMessage;
@@ -24,11 +39,15 @@ function Row({ c, active, onSelect }) {
         <span className="min-w-0 flex-1">
           <span className="flex items-baseline gap-2">
             <span className={cn('truncate text-sm text-ink', c.unread > 0 && 'font-medium')}>{c.name}</span>
-            <span className="ml-auto shrink-0 font-mono text-[11px] text-ink-3 tabular">{formatRelative(c.lastMessageAt)}</span>
+            <span className={cn('ml-auto shrink-0 font-mono text-[11px] tabular', c.unread > 0 ? 'text-accent-ink' : 'text-ink-3')}>
+              {c.lastMessageAt ? formatRelative(c.lastMessageAt) : ''}
+            </span>
           </span>
           <span className="mt-0.5 flex items-center gap-1.5">
-            {last.direction === 'out' && <DeliveryTicks status={last.status} />}
-            <span className={cn('truncate text-[13px]', c.unread > 0 ? 'text-ink' : 'text-ink-3')}>{last.body}</span>
+            {last?.direction === 'out' && <DeliveryTicks status={last.status} />}
+            <span className={cn('truncate text-[13px]', c.unread > 0 ? 'text-ink' : 'text-ink-3')}>
+              {last ? last.body : 'No messages yet'}
+            </span>
             {c.unread > 0 && (
               <span className="ml-auto flex h-4.5 min-w-4.5 shrink-0 items-center justify-center rounded-full bg-accent px-1 font-mono text-[11px] text-white tabular">
                 <span className="sr-only">Unread: </span>
@@ -42,19 +61,42 @@ function Row({ c, active, onSelect }) {
   );
 }
 
-/** Left pane: searchable list of conversations. */
-export function ConversationList({ items, loading, error, onRetry, selectedId, onSelect }) {
-  const [query, setQuery] = useState('');
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return items ?? [];
-    return (items ?? []).filter((c) => c.name.toLowerCase().includes(q) || c.phone.replace(/\s/g, '').includes(q.replace(/\s/g, '')));
-  }, [items, query]);
+/** Left pane: live, searchable list of conversations. */
+export function ConversationList({
+  items,
+  loading,
+  error,
+  onRetry,
+  selectedId,
+  onSelect,
+  query,
+  onQueryChange,
+  hasMore,
+  loadingMore,
+  onLoadMore,
+  liveStatus,
+  onNewChat,
+}) {
+  const unreadChats = (items ?? []).filter((c) => c.unread > 0).length;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="border-b border-line p-3">
-        <SearchInput label="Search conversations" placeholder="Name or number" value={query} onChange={(e) => setQuery(e.target.value)} className="sm:w-full" />
+      <div className="flex flex-col gap-2 border-b border-line p-3">
+        <div className="flex items-center gap-2">
+          <h1 className="text-sm font-medium text-ink">Inbox</h1>
+          {unreadChats > 0 && <span className="font-mono text-xs text-ink-3 tabular">{unreadChats} unread</span>}
+          <span className="ml-auto flex items-center gap-2">
+            <LiveIndicator status={liveStatus} />
+            <Button size="sm" variant="ghost" iconOnly icon={MessageSquarePlus} aria-label="New chat" onClick={onNewChat} />
+          </span>
+        </div>
+        <SearchInput
+          label="Search conversations"
+          placeholder="Name or number"
+          value={query}
+          onChange={(e) => onQueryChange(e.target.value)}
+          className="sm:w-full"
+        />
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto p-2">
         {error && <ErrorState error={error} onRetry={onRetry} what="conversations" className="m-1" />}
@@ -72,14 +114,36 @@ export function ConversationList({ items, loading, error, onRetry, selectedId, o
             ))}
           </div>
         )}
-        {!loading && !error && filtered.length === 0 && (
-          <EmptyState icon={Inbox} title={query ? 'No matches' : 'No conversations yet'} description={query ? `Nothing matches “${query}”.` : 'Messages from customers appear here.'} />
+        {items && !error && items.length === 0 && (
+          <EmptyState
+            icon={Inbox}
+            title={query ? 'No matches' : 'No conversations yet'}
+            description={
+              query
+                ? `Nothing matches “${query}”.`
+                : 'When a customer messages your WhatsApp number, the chat appears here instantly.'
+            }
+            action={
+              !query && (
+                <Button size="sm" icon={MessageSquarePlus} onClick={onNewChat}>
+                  Start a chat
+                </Button>
+              )
+            }
+          />
         )}
         <ul aria-label="Conversations" className="flex flex-col gap-0.5">
-          {filtered.map((c) => (
+          {(items ?? []).map((c) => (
             <Row key={c.id} c={c} active={c.id === selectedId} onSelect={onSelect} />
           ))}
         </ul>
+        {hasMore && (
+          <div className="flex justify-center p-2">
+            <Button size="sm" variant="ghost" loading={loadingMore} onClick={onLoadMore}>
+              Load more
+            </Button>
+          </div>
+        )}
       </div>
     </div>
   );

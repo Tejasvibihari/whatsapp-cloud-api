@@ -1,5 +1,5 @@
-import { Fragment, useEffect, useRef, useState } from 'react';
-import { ArrowLeft } from 'lucide-react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { ArrowDown, ArrowLeft } from 'lucide-react';
 import { Avatar, Badge, Button, SkeletonText } from '@/components/ui';
 import { ErrorState } from '@/components/common/ErrorState';
 import { formatDate } from '@/utils/format';
@@ -7,33 +7,99 @@ import { MessageBubble } from './MessageBubble';
 import { Composer } from './Composer';
 import { TemplatePicker } from './TemplatePicker';
 
-const hoursLeft = (iso) => Math.max(0, Math.floor((new Date(iso).getTime() - Date.now()) / 3600000));
+const NEAR_BOTTOM_PX = 120;
 
-function WindowBadge({ expiresAt }) {
-  const open = expiresAt && new Date(expiresAt) > new Date();
-  return open ? (
-    <Badge tone="accent" dot>
-      Window open · {hoursLeft(expiresAt)}h left
-    </Badge>
-  ) : (
+const hoursLeft = (iso, now) => Math.max(0, Math.floor((new Date(iso).getTime() - now) / 3600000));
+
+/** Re-renders every minute so the 24h window badge and composer flip on time. */
+function useNow(intervalMs = 60000) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), intervalMs);
+    return () => clearInterval(id);
+  }, [intervalMs]);
+  return now;
+}
+
+function WindowBadge({ expiresAt, now }) {
+  const open = expiresAt && new Date(expiresAt).getTime() > now;
+  if (open) {
+    const h = hoursLeft(expiresAt, now);
+    return (
+      <Badge tone="accent" dot>
+        Window open · {h < 1 ? '<1h' : `${h}h`} left
+      </Badge>
+    );
+  }
+  return (
     <Badge tone="warning" dot>
-      Window closed
+      {expiresAt ? 'Window closed' : 'Template needed'}
     </Badge>
   );
 }
 
 /** Right pane: header, message history grouped by day, composer. */
-export function ChatThread({ thread, loading, error, onRetry, onBack, onSendText, onSendTemplate }) {
+export function ChatThread({
+  thread,
+  loading,
+  error,
+  onRetry,
+  onBack,
+  onSendText,
+  onSendTemplate,
+  hasMore,
+  loadingOlder,
+  onLoadOlder,
+}) {
   const scrollRef = useRef(null);
+  const anchor = useRef({ threadId: null, firstId: null, lastId: null, height: 0, nearBottom: true });
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [showJump, setShowJump] = useState(false);
+  const now = useNow();
   const messages = thread?.messages ?? [];
+  const firstId = messages[0]?.id ?? null;
+  const lastMessage = messages[messages.length - 1];
 
-  useEffect(() => {
+  // Scroll rules: new chat -> bottom; older page prepended -> keep place;
+  // new message -> follow only if already near the bottom (or it is our own).
+  useLayoutEffect(() => {
     const el = scrollRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [messages.length, thread?.id]);
+    const prev = anchor.current;
+    if (!el) return;
 
-  const windowOpen = Boolean(thread?.windowExpiresAt && new Date(thread.windowExpiresAt) > new Date());
+    if (thread?.id !== prev.threadId) {
+      el.scrollTop = el.scrollHeight;
+    } else if (firstId !== prev.firstId && lastMessage?.id === prev.lastId) {
+      el.scrollTop += el.scrollHeight - prev.height;
+    } else if (lastMessage?.id !== prev.lastId) {
+      if (prev.nearBottom || lastMessage?.direction === 'out') el.scrollTop = el.scrollHeight;
+      else setShowJump(true);
+    }
+    anchor.current = {
+      threadId: thread?.id ?? null,
+      firstId,
+      lastId: lastMessage?.id ?? null,
+      height: el.scrollHeight,
+      nearBottom: el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM_PX,
+    };
+  }, [thread?.id, firstId, lastMessage?.id, lastMessage?.direction]);
+
+  const onScroll = () => {
+    const el = scrollRef.current;
+    const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM_PX;
+    anchor.current.nearBottom = nearBottom;
+    anchor.current.height = el.scrollHeight;
+    if (nearBottom) setShowJump(false);
+    if (el.scrollTop < 40 && hasMore && !loadingOlder) onLoadOlder?.();
+  };
+
+  const jumpToLatest = () => {
+    const el = scrollRef.current;
+    el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+    setShowJump(false);
+  };
+
+  const windowOpen = Boolean(thread?.windowExpiresAt && new Date(thread.windowExpiresAt).getTime() > now);
 
   return (
     <section aria-label={thread ? `Conversation with ${thread.name}` : 'Conversation'} className="flex min-h-0 flex-1 flex-col">
@@ -46,9 +112,8 @@ export function ChatThread({ thread, loading, error, onRetry, onBack, onSendText
               <h2 className="truncate text-sm font-medium text-ink">{thread.name}</h2>
               <p className="font-mono text-xs text-ink-3 tabular">{thread.phone}</p>
             </div>
-            <div className="hidden flex-col items-end gap-1 sm:flex">
-              <WindowBadge expiresAt={thread.windowExpiresAt} />
-              <span className="text-xs text-ink-3">{thread.assignee ? `Assigned to ${thread.assignee}` : 'Unassigned'}</span>
+            <div className="hidden sm:block">
+              <WindowBadge expiresAt={thread.windowExpiresAt} now={now} />
             </div>
           </>
         ) : (
@@ -56,25 +121,50 @@ export function ChatThread({ thread, loading, error, onRetry, onBack, onSendText
         )}
       </header>
 
-      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto bg-canvas px-3 py-4 sm:px-6">
-        {error && <ErrorState error={error} onRetry={onRetry} what="this conversation" />}
-        {loading && !thread && <SkeletonText lines={5} className="mx-auto max-w-md pt-8" />}
-        <ol aria-label="Messages" className="flex flex-col gap-2">
-          {messages.map((m, i) => {
-            const day = formatDate(m.at);
-            const newDay = i === 0 || formatDate(messages[i - 1].at) !== day;
-            return (
-              <Fragment key={m.id}>
-                {newDay && (
-                  <li className="my-2 flex justify-center" aria-hidden="true">
-                    <span className="rounded-tag bg-surface px-2 py-0.5 font-mono text-[11px] text-ink-3 shadow-hairline">{day}</span>
-                  </li>
-                )}
-                <MessageBubble message={m} />
-              </Fragment>
-            );
-          })}
-        </ol>
+      <div className="relative min-h-0 flex-1">
+        <div ref={scrollRef} onScroll={onScroll} className="h-full overflow-y-auto bg-canvas px-3 py-4 sm:px-6">
+          {error && <ErrorState error={error} onRetry={onRetry} what="this conversation" />}
+          {loading && !thread && <SkeletonText lines={5} className="mx-auto max-w-md pt-8" />}
+          {thread && hasMore && (
+            <div className="mb-3 flex justify-center">
+              <Button size="sm" variant="ghost" loading={loadingOlder} onClick={onLoadOlder}>
+                Load earlier messages
+              </Button>
+            </div>
+          )}
+          {thread && messages.length === 0 && (
+            <p className="mx-auto mt-8 max-w-xs text-center text-[13px] text-ink-3">
+              No messages yet. Start the conversation with an approved template.
+            </p>
+          )}
+          <ol aria-label="Messages" aria-live="polite" aria-relevant="additions" className="flex flex-col gap-2">
+            {messages.map((m, i) => {
+              const day = formatDate(m.at);
+              const newDay = i === 0 || formatDate(messages[i - 1].at) !== day;
+              return (
+                <Fragment key={m.id}>
+                  {newDay && (
+                    <li className="my-2 flex justify-center" aria-hidden="true">
+                      <span className="rounded-tag bg-surface px-2 py-0.5 font-mono text-[11px] text-ink-3 shadow-hairline">{day}</span>
+                    </li>
+                  )}
+                  <MessageBubble message={m} />
+                </Fragment>
+              );
+            })}
+          </ol>
+        </div>
+        {showJump && (
+          <Button
+            size="sm"
+            variant="secondary"
+            icon={ArrowDown}
+            onClick={jumpToLatest}
+            className="absolute bottom-3 left-1/2 -translate-x-1/2"
+          >
+            New messages
+          </Button>
+        )}
       </div>
 
       {thread && (

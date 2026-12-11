@@ -1,0 +1,39 @@
+const mongoose = require('mongoose');
+
+/**
+ * One chat per (admin, customer number). The messages themselves live in
+ * WhatsAppMessage; this row is the inbox entry: who, last message, unread count
+ * and when the 24-hour customer service window closes.
+ */
+const conversationSchema = new mongoose.Schema(
+  {
+    admin: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Admin',
+      required: true,
+    },
+    // Customer's WhatsApp number: digits only, with country code.
+    waId: { type: String, required: true },
+    // WhatsApp profile name (from the webhook) or the name typed when starting a chat.
+    name: { type: String, default: '', trim: true, maxlength: 120 },
+    unreadCount: { type: Number, default: 0, min: 0 },
+    lastMessage: {
+      id: { type: mongoose.Schema.Types.ObjectId, default: null },
+      direction: { type: String, default: null },
+      type: { type: String, default: null },
+      text: { type: String, default: '' },
+      status: { type: String, default: null },
+    },
+    lastMessageAt: { type: Date, default: null },
+    // Free-form replies are allowed for 24h after this.
+    lastInboundAt: { type: Date, default: null },
+  },
+  { timestamps: true }
+);
+
+conversationSchema.index({ admin: 1, waId: 1 }, { unique: true });
+conversationSchema.index({ admin: 1, lastMessageAt: -1 });
+
+const Conversation = mongoose.model('Conversation', conversationSchema);
+
+module.exports = Conversation;

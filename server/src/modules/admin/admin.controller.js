@@ -1,5 +1,6 @@
 const ApiResponse = require('../../utils/ApiResponse');
 const asyncHandler = require('../../utils/asyncHandler');
+const { getExternalDbStatus } = require('../../config/externalDb');
 const adminService = require('./admin.service');
 
 const register = asyncHandler(async (req, res) => {
@@ -32,6 +33,10 @@ const updateSettings = asyncHandler(async (req, res) => {
   return ApiResponse.send(res, 200, 'Admin settings updated', settings);
 });
 
+const externalDbStatus = asyncHandler(async (req, res) => {
+  return ApiResponse.send(res, 200, 'External database status fetched', getExternalDbStatus());
+});
+
 module.exports = {
   register,
   login,
@@ -39,4 +44,5 @@ module.exports = {
   changePassword,
   getSettings,
   updateSettings,
+  externalDbStatus,
 };

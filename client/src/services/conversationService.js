@@ -1,63 +1,71 @@
-import { mockRequest, newId } from './mock/request';
-import { conversations, lastInboundAt, lastMessageAt } from './mock/data/conversations';
+import axiosClient from '@/api/axiosClient';
+import { ENDPOINTS } from '@/api/endpoints';
 
-const WINDOW_MS = 24 * 60 * 60 * 1000;
-
-const summarize = (c) => {
-  const last = c.messages[c.messages.length - 1];
-  const inbound = lastInboundAt(c);
-  return {
-    id: c.id,
-    contactId: c.contactId,
-    name: c.name,
-    phone: c.phone,
-    unread: c.unread,
-    assignee: c.assignee,
-    lastMessage: last,
-    lastMessageAt: lastMessageAt(c),
-    // WhatsApp only allows free-form replies within 24h of the customer's last message.
-    windowExpiresAt: inbound ? new Date(new Date(inbound).getTime() + WINDOW_MS).toISOString() : null,
-  };
-};
+const BASE = ENDPOINTS.CONVERSATIONS;
 
 /**
- * Real API:
- *   list:         GET  /conversations
- *   get:          GET  /conversations/:id
- *   sendText:     POST /conversations/:id/messages  { type: 'text', body }
- *   sendTemplate: POST /conversations/:id/messages  { type: 'template', templateId, variables }
+ * Admin inbox API (/api/v1/admin/conversations).
+ * Live updates come from the event stream, see useInboxStream.
  */
 export const conversationService = {
-  list() {
-    return mockRequest('conversations', () =>
-      conversations.map(summarize).sort((a, b) => new Date(b.lastMessageAt) - new Date(a.lastMessageAt)),
-    );
-  },
-
-  get(id) {
-    return mockRequest('conversations', () => {
-      const c = conversations.find((x) => x.id === id);
-      if (!c) throw new Error('Conversation not found.');
-      c.unread = 0;
-      return { ...summarize(c), messages: c.messages };
+  /** { items, hasMore, unreadTotal } — newest activity first. Page with `before` = lastMessageAt of the last item. */
+  async list({ search, before, limit } = {}) {
+    const { data } = await axiosClient.get(BASE, {
+      params: { ...(search && { search }), ...(before && { before }), ...(limit && { limit }) },
     });
+    return data.data;
   },
 
-  sendText(id, body) {
-    return mockRequest('conversations', () => {
-      const c = conversations.find((x) => x.id === id);
-      const message = { id: newId('m'), direction: 'out', type: 'text', body, at: new Date().toISOString(), status: 'sent' };
-      c.messages.push(message);
-      return message;
-    }, { ms: 400 });
+  async get(id) {
+    const { data } = await axiosClient.get(`${BASE}/${id}`);
+    return data.data;
   },
 
-  sendTemplate(id, { templateName, body }) {
-    return mockRequest('conversations', () => {
-      const c = conversations.find((x) => x.id === id);
-      const message = { id: newId('m'), direction: 'out', type: 'template', templateName, body, at: new Date().toISOString(), status: 'sent' };
-      c.messages.push(message);
-      return message;
-    }, { ms: 500 });
+  /** { items, hasMore } — oldest to newest. Page backwards with `before` = id of the oldest message shown. */
+  async messages(id, { before, limit } = {}) {
+    const { data } = await axiosClient.get(`${BASE}/${id}/messages`, {
+      params: { ...(before && { before }), ...(limit && { limit }) },
+    });
+    return data.data;
+  },
+
+  /** Starts (or reopens) a chat with a number. */
+  async start({ phone, name }) {
+    const { data } = await axiosClient.post(BASE, { phone, ...(name && { name }) });
+    return data.data;
+  },
+
+  async sendText(id, body, clientRef) {
+    const { data } = await axiosClient.post(`${BASE}/${id}/messages`, { type: 'text', body, clientRef });
+    return data.data;
+  },
+
+  async sendTemplate(id, { name, language, variables, preview }, clientRef) {
+    const { data } = await axiosClient.post(`${BASE}/${id}/messages`, {
+      type: 'template',
+      name,
+      language,
+      variables,
+      preview,
+      clientRef,
+    });
+    return data.data;
+  },
+
+  async markRead(id) {
+    const { data } = await axiosClient.post(`${BASE}/${id}/read`);
+    return data.data;
+  },
+
+  /** { templates, skipped } — approved templates the inbox can send. */
+  async templates() {
+    const { data } = await axiosClient.get(`${BASE}/templates`);
+    return data.data;
+  },
+
+  /** Inbound media as a Blob (the request needs the auth header, so <img src> can't load it directly). */
+  async media(mediaId) {
+    const { data } = await axiosClient.get(`${BASE}/media/${mediaId}`, { responseType: 'blob', timeout: 60000 });
+    return data;
   },
 };

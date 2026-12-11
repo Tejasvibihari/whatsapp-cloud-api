@@ -129,6 +129,40 @@ class WhatsAppClient {
     });
   }
 
+  /** Message templates of a WhatsApp Business Account (needs the WABA id, not the phone number id). */
+  async listTemplates(wabaId, { limit = 200 } = {}) {
+    const fields = 'name,language,status,category,components';
+    const data = await this.#request(
+      'GET',
+      `${encodeURIComponent(wabaId)}/message_templates?fields=${fields}&limit=${limit}`
+    );
+    return data?.data ?? [];
+  }
+
+  /**
+   * Downloads an inbound media file. Meta gives a short-lived URL per media id,
+   * and that URL itself needs the access token.
+   * Resolves to the fetch Response (stream its body) plus the media metadata.
+   */
+  async downloadMedia(mediaId) {
+    const info = await this.#request('GET', encodeURIComponent(mediaId));
+    if (!info?.url) throw new WhatsAppApiError('WhatsApp did not return a download URL for this media', { status: 404 });
+
+    let response;
+    try {
+      response = await this.fetch(info.url, {
+        headers: { Authorization: `Bearer ${this.#accessToken}` },
+        signal: AbortSignal.timeout(Math.max(this.timeoutMs, 60000)),
+      });
+    } catch (error) {
+      throw new WhatsAppApiError(`Media download failed: ${error.message}`, { status: 0, cause: error });
+    }
+    if (!response.ok) {
+      throw new WhatsAppApiError(`Media download failed with status ${response.status}`, { status: response.status });
+    }
+    return { response, mimeType: info.mime_type || response.headers.get('content-type'), size: info.file_size ?? null };
+  }
+
   /** Cheap credential check: also returns the display number and quality rating. */
   async getPhoneNumberInfo() {
     return this.#request(

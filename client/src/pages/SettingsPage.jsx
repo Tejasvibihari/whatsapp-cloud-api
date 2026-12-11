@@ -3,6 +3,7 @@ import { PageHeader, Tabs } from '@/components/ui';
 import { ProfileForm } from '@/features/settings/ProfileForm';
 import { PasswordForm } from '@/features/settings/PasswordForm';
 import { ConnectionPanel } from '@/features/settings/ConnectionPanel';
+import { ExternalDbPanel } from '@/features/settings/ExternalDbPanel';
 import { WhatsAppCredentialsForm } from '@/features/settings/WhatsAppCredentialsForm';
 import { useAccess } from '@/hooks/useAccess';
 
@@ -28,6 +29,7 @@ export default function SettingsPage() {
         ) : (
           <div className="flex flex-col gap-4 sm:gap-6">
             {can('whatsapp.credentials') && <WhatsAppCredentialsForm />}
+            {can('whatsapp.credentials') && <ExternalDbPanel />}
             <ConnectionPanel />
           </div>
         )}

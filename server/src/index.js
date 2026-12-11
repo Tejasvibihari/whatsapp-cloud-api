@@ -2,6 +2,7 @@ require('dotenv').config();
 const mongoose = require('mongoose');
 const env = require('./config/env');
 const connectDB = require('./config/db');
+const { connectExternalDB, disconnectExternalDB } = require('./config/externalDb');
 const app = require('./app');
 const { startWhatsAppWorker, stopWhatsAppWorker } = require('./queues/whatsapp.worker');
 const { closeWhatsAppQueue } = require('./queues/whatsapp.queue');
@@ -9,6 +10,7 @@ const { closeWhatsAppQueue } = require('./queues/whatsapp.queue');
 async function startServer() {
   try {
     await connectDB();
+    await connectExternalDB();
     const server = app.listen(env.port, () => {
       console.log(`Server listening on port ${env.port}`);
     });
@@ -22,6 +24,7 @@ async function startServer() {
       server.close();
       await stopWhatsAppWorker();
       await closeWhatsAppQueue();
+      await disconnectExternalDB();
       await mongoose.disconnect();
       process.exit(0);
     };

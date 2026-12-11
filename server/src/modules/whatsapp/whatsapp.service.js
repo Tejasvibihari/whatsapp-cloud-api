@@ -22,6 +22,15 @@ function toHttpError(error) {
   ]);
 }
 
+/** Text shown for an outbound message in the inbox. */
+function previewText(body) {
+  if (body.type === 'text') return body.text.body;
+  if (body.type === 'template') return `Template: ${body.template.name}`;
+  if (body.type === 'interactive') return body.interactive?.body?.text || 'Interactive message';
+  if (body.type === 'reaction') return `Reacted ${body.reaction.emoji}`;
+  return body[body.type]?.caption || body.type.charAt(0).toUpperCase() + body.type.slice(1);
+}
+
 function errorFields(error) {
   return {
     code: error.code ?? null,
@@ -64,6 +73,7 @@ async function sendNow(adminId, to, spec, { source = 'api', batchId = null, repl
     to: recipient,
     type: body.type,
     body,
+    text: previewText(body),
     replyTo,
   });
 
@@ -126,7 +136,7 @@ async function enqueueBulk(adminId, recipients, spec, { source = 'api', batchId 
       body = buildMessageBody({ ...spec, components: entry.components });
     }
 
-    docs.push({ admin: adminId, batchId: finalBatchId, source, to, type: body.type, body });
+    docs.push({ admin: adminId, batchId: finalBatchId, source, to, type: body.type, body, text: previewText(body) });
   }
 
   if (docs.length === 0) {
@@ -179,6 +189,8 @@ async function getBatchStatus(adminId, batchId) {
 
 module.exports = {
   MAX_BULK_RECIPIENTS,
+  toHttpError,
+  errorFields,
   verifyConnection,
   sendNow,
   enqueueBulk,

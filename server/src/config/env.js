@@ -8,6 +8,7 @@ const env = {
   clientUrl: process.env.CLIENT_URL || 'http://localhost:5173',
   mongoUri:
     process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/whatsapp-cloud-platform',
+  externalDbUri: process.env.EXTERNAL_DB_URI || '',
   jwtSuperAdminSecret:
     process.env.JWT_SUPER_ADMIN_SECRET || 'dev_super_admin_secret',
   jwtAdminSecret: process.env.JWT_ADMIN_SECRET || 'dev_admin_secret',
@@ -26,6 +27,12 @@ const env = {
       process.env.WHATSAPP_GRAPH_API_BASE_URL || 'https://graph.facebook.com',
     graphApiVersion: process.env.WHATSAPP_GRAPH_API_VERSION || 'v21.0',
     requestTimeoutMs: toInt(process.env.WHATSAPP_REQUEST_TIMEOUT_MS, 15000),
+    // Meta calls GET /api/v1/webhooks/whatsapp with this token when you set up the
+    // webhook. An admin's own "webhookVerifyToken" setting is accepted too.
+    webhookVerifyToken: process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN || '',
+    // Meta App Secret. When set, every webhook POST must carry a valid
+    // X-Hub-Signature-256 header. Strongly recommended in production.
+    appSecret: process.env.WHATSAPP_APP_SECRET || '',
   },
 
   queue: {

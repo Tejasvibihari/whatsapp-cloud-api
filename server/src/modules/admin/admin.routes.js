@@ -26,5 +26,6 @@ router.put(
   validate(validateUpdateSettings),
   adminController.updateSettings
 );
+router.get('/external-db/status', authenticateAdmin, adminController.externalDbStatus);
 
 module.exports = router;
