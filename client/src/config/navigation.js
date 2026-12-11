@@ -48,8 +48,8 @@ export const APP_ROUTES = [
   { key: 'dashboard', path: ROUTES.DASHBOARD, title: 'Dashboard', icon: LayoutDashboard, section: 'overview', roles: EVERYONE },
   { key: 'messages', path: ROUTES.MESSAGES, title: 'Messages', icon: MessagesSquare, section: 'engage', roles: EVERYONE },
   { key: 'broadcasts', path: ROUTES.BROADCASTS, title: 'Broadcasts', icon: Megaphone, section: 'engage', roles: EVERYONE },
-  { key: 'flows', path: ROUTES.FLOWS, title: 'Flows', icon: Workflow, section: 'engage', roles: EVERYONE },
-  { key: 'flowBuilder', path: ROUTES.FLOW_BUILDER, title: 'Flow builder', parent: 'flows', roles: EVERYONE, nav: false },
+  { key: 'flows', path: ROUTES.FLOWS, title: 'Flows', icon: Workflow, section: 'engage', roles: ADMIN_ONLY },
+  { key: 'flowBuilder', path: ROUTES.FLOW_BUILDER, title: 'Flow builder', parent: 'flows', roles: ADMIN_ONLY, nav: false },
   { key: 'templates', path: ROUTES.TEMPLATES, title: 'Templates', icon: FileText, section: 'library', roles: EVERYONE },
   { key: 'contacts', path: ROUTES.CONTACTS, title: 'Contacts', icon: Contact, section: 'library', roles: EVERYONE },
   { key: 'users', path: ROUTES.USERS, title: 'Users', icon: Users, section: 'admin', roles: SUPER_ONLY },
@@ -65,7 +65,9 @@ export const PERMISSIONS = {
   'users.manage': SUPER_ONLY,
   'credentials.rotate': SUPER_ONLY,
   'campaigns.create': EVERYONE,
-  'flows.edit': EVERYONE,
+  // Flows and company data belong to an admin's own WhatsApp number and database link.
+  'flows.edit': ADMIN_ONLY,
+  'company.read': ADMIN_ONLY,
   'contacts.delete': EVERYONE,
 };
 

@@ -22,5 +22,6 @@ router.get('/:id', controller.get);
 router.get('/:id/messages', controller.messages);
 router.post('/:id/messages', validate(validateSendMessage), controller.send);
 router.post('/:id/read', controller.markRead);
+router.post('/:id/resume-bot', controller.resumeBot);
 
 module.exports = router;

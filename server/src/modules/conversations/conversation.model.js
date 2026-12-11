@@ -27,6 +27,14 @@ const conversationSchema = new mongoose.Schema(
     lastMessageAt: { type: Date, default: null },
     // Free-form replies are allowed for 24h after this.
     lastInboundAt: { type: Date, default: null },
+    // Set when a flow hands the chat to a person: flows stay quiet until then
+    // (or until an agent resumes the bot from the inbox).
+    botPausedUntil: { type: Date, default: null },
+    handoff: {
+      team: { type: String, default: null },
+      flowName: { type: String, default: null },
+      at: { type: Date, default: null },
+    },
   },
   { timestamps: true }
 );

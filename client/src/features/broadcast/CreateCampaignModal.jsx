@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useAccess } from '@/hooks/useAccess';
 import { Button, Modal, SkeletonText, useToast } from '@/components/ui';
 import { ErrorState } from '@/components/common/ErrorState';
 import { StepIndicator } from '@/components/common/StepIndicator';
@@ -7,14 +8,16 @@ import { campaignService } from '@/services/campaignService';
 import { templateService } from '@/services/templateService';
 import { formatNumber } from '@/utils/format';
 import { AudienceStep, ReviewStep, ScheduleStep, TemplateStep } from './CampaignSteps';
+import { EMPTY_COMPANY_AUDIENCE, companyAudienceCount, companySelection, describeCompanyAudience } from './audienceSelection';
 
 const STEPS = ['Template', 'Audience', 'Schedule', 'Review'];
-const EMPTY = { name: '', templateId: null, audience: [], sendNow: true, scheduledAt: '' };
+const EMPTY = { name: '', templateId: null, audienceSource: 'tags', audience: [], company: EMPTY_COMPANY_AUDIENCE, sendNow: true, scheduledAt: '' };
 
 function validate(step, form) {
   const e = {};
   if (step === 0 && !form.templateId) e.templateId = 'Choose a template to continue.';
-  if (step === 1 && form.audience.length === 0) e.audience = 'Choose at least one tag to build the audience.';
+  if (step === 1 && form.audienceSource === 'tags' && form.audience.length === 0) e.audience = 'Choose at least one tag to build the audience.';
+  if (step === 1 && form.audienceSource === 'company' && companyAudienceCount(form.company) === 0) e.audience = 'Pick at least one customer, or select all.';
   if (step === 2) {
     if (!form.name.trim()) e.name = 'Give the campaign a name';
     if (!form.sendNow) {
@@ -38,7 +41,8 @@ export function CreateCampaignModal({ open, onClose, onCreated }) {
 
   const setField = (k, v) => setForm((f) => ({ ...f, [k]: v }));
   const toggleTag = (tag) => setField('audience', form.audience.includes(tag) ? form.audience.filter((t) => t !== tag) : [...form.audience, tag]);
-  const estimate = campaignService.estimateRecipients(form.audience);
+  const { can } = useAccess();
+  const estimate = form.audienceSource === 'company' ? companyAudienceCount(form.company) : campaignService.estimateRecipients(form.audience);
   const template = templates.data?.find((t) => t.id === form.templateId);
 
   const close = () => {
@@ -57,7 +61,11 @@ export function CreateCampaignModal({ open, onClose, onCreated }) {
   const submit = async () => {
     setSaving(true);
     try {
-      const created = await campaignService.create({ ...form, scheduledAt: form.sendNow ? null : new Date(form.scheduledAt).toISOString() });
+      const company =
+        form.audienceSource === 'company'
+          ? { recipients: estimate, audienceLabel: describeCompanyAudience(form.company), companySelection: companySelection(form.company) }
+          : {};
+      const created = await campaignService.create({ ...form, ...company, scheduledAt: form.sendNow ? null : new Date(form.scheduledAt).toISOString() });
       toast.success(form.sendNow ? 'Campaign is sending' : 'Campaign scheduled', { description: `${created.name} · ${formatNumber(created.recipients)} recipients` });
       onCreated(created);
       close();
@@ -75,14 +83,14 @@ export function CreateCampaignModal({ open, onClose, onCreated }) {
       return <TemplateStep templates={templates.data} form={form} setField={setField} error={errors.templateId} />;
     }
     if (step === 1)
-      return <AudienceStep audiences={audiences.data} loading={audiences.loading} loadError={audiences.error} onRetry={audiences.reload} form={form} toggleTag={toggleTag} estimate={estimate} error={errors.audience} />;
+      return <AudienceStep audiences={audiences.data} loading={audiences.loading} loadError={audiences.error} onRetry={audiences.reload} form={form} setField={setField} toggleTag={toggleTag} estimate={estimate} error={errors.audience} companyAllowed={can('company.read')} />;
     if (step === 2) return <ScheduleStep form={form} setField={setField} errors={errors} />;
     return <ReviewStep form={form} template={template} estimate={estimate} />;
   };
 
   return (
     <Modal open={open} onClose={close} size="xl" dismissible={!saving}>
-      <Modal.Header title="New broadcast" description="Send an approved template to a tagged audience." />
+      <Modal.Header title="New broadcast" description="Send an approved template to tagged contacts or to customers from your company database." />
       <div className="border-b border-line px-5 py-3">
         <StepIndicator steps={STEPS} current={step} />
       </div>

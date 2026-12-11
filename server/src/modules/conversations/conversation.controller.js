@@ -46,4 +46,10 @@ const media = asyncHandler(async (req, res) => {
 
 const stream = (req, res) => subscribe(req.user._id, req, res);
 
-module.exports = { list, start, get, messages, send, markRead, templates, media, stream };
+const resumeBot = asyncHandler(async (req, res) => {
+  const conversation = await service.resumeBot(req.user._id, req.params.id);
+  return ApiResponse.send(res, 200, 'Chatbot resumed', conversation);
+});
+
+module.exports = {
+  resumeBot, list, start, get, messages, send, markRead, templates, media, stream };

@@ -60,6 +60,9 @@ function toConversationDTO(doc) {
     lastMessageAt: c.lastMessageAt ? new Date(c.lastMessageAt).toISOString() : null,
     lastInboundAt: c.lastInboundAt ? new Date(c.lastInboundAt).toISOString() : null,
     windowExpiresAt: windowExpiresAt(c.lastInboundAt),
+    botPaused: Boolean(c.botPausedUntil && new Date(c.botPausedUntil).getTime() > Date.now()),
+    botPausedUntil: c.botPausedUntil ? new Date(c.botPausedUntil).toISOString() : null,
+    handoff: c.handoff?.at ? { team: c.handoff.team, flowName: c.handoff.flowName, at: new Date(c.handoff.at).toISOString() } : null,
     createdAt: c.createdAt,
   };
 }

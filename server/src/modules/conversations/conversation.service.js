@@ -327,7 +327,24 @@ async function streamMedia(adminId, mediaId, res) {
   Readable.fromWeb(download.response.body).pipe(res);
 }
 
+/* ------------------------------------------------------------ bot handoff */
+
+/** Lets chatbot flows answer this customer again after a hand-off to the team. */
+async function resumeBot(adminId, conversationId) {
+  assertObjectId(conversationId, 'Conversation');
+  const conversation = await Conversation.findOneAndUpdate(
+    { _id: conversationId, admin: adminId },
+    { $set: { botPausedUntil: null, handoff: { team: null, flowName: null, at: null } } },
+    { returnDocument: 'after' }
+  );
+  if (!conversation) throw new ApiError(404, 'Conversation not found');
+  const dto = toConversationDTO(conversation);
+  publish(adminId, 'handoff', { conversation: dto });
+  return dto;
+}
+
 module.exports = {
+  resumeBot,
   listConversations,
   getConversation,
   listMessages,

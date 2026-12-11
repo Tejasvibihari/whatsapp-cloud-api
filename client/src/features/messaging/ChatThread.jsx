@@ -50,6 +50,7 @@ export function ChatThread({
   hasMore,
   loadingOlder,
   onLoadOlder,
+  onResumeBot,
 }) {
   const scrollRef = useRef(null);
   const anchor = useRef({ threadId: null, firstId: null, lastId: null, height: 0, nearBottom: true });
@@ -112,6 +113,19 @@ export function ChatThread({
               <h2 className="truncate text-sm font-medium text-ink">{thread.name}</h2>
               <p className="font-mono text-xs text-ink-3 tabular">{thread.phone}</p>
             </div>
+            {thread.botPaused && (
+              <div className="flex items-center gap-1.5">
+                <Badge tone="info" dot>
+                  <span className="hidden sm:inline">Handed to </span>
+                  {thread.handoff?.team || 'team'}
+                </Badge>
+                {onResumeBot && (
+                  <Button variant="ghost" size="sm" onClick={onResumeBot} title="Let chatbot flows answer this customer again">
+                    Resume bot
+                  </Button>
+                )}
+              </div>
+            )}
             <div className="hidden sm:block">
               <WindowBadge expiresAt={thread.windowExpiresAt} now={now} />
             </div>

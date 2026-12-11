@@ -1,60 +1,18 @@
-import { mockRequest, newId } from './mock/request';
-import { flows } from './mock/data/flows';
+import axiosClient from '@/api/axiosClient';
+import { ENDPOINTS } from '@/api/endpoints';
 
-/**
- * Real API:
- *   list:      GET   /flows
- *   get:       GET   /flows/:id
- *   create:    POST  /flows
- *   save:      PUT   /flows/:id         { name, steps }
- *   setStatus: PATCH /flows/:id/status  { status }
- */
+const unwrap = ({ data }) => data.data;
+
+/** Chatbot flows (canvas graphs) stored on the server. */
 export const flowService = {
-  list() {
-    return mockRequest('flows', () =>
-      flows.map(({ steps, ...f }) => ({ ...f, stepCount: steps.length })),
-    );
-  },
-
-  get(id) {
-    return mockRequest('flows', () => {
-      const flow = flows.find((f) => f.id === id);
-      if (!flow) throw new Error('This flow does not exist or was deleted.');
-      return flow;
-    });
-  },
-
-  create() {
-    return mockRequest('flows', () => {
-      const flow = {
-        id: newId('fl'),
-        name: 'Untitled flow',
-        status: 'draft',
-        trigger: 'Inbound message',
-        runs7d: 0,
-        completionRate: null,
-        updatedAt: new Date().toISOString(),
-        updatedBy: 'You',
-        steps: [{ id: newId('s'), type: 'trigger', config: { event: 'message.received' } }],
-      };
-      flows.unshift(flow);
-      return flow;
-    });
-  },
-
-  save(id, { name, steps }) {
-    return mockRequest('flows', () => {
-      const flow = flows.find((f) => f.id === id);
-      Object.assign(flow, { name, steps, updatedAt: new Date().toISOString(), updatedBy: 'You' });
-      return flow;
-    }, { ms: 700 });
-  },
-
-  setStatus(id, status) {
-    return mockRequest('flows', () => {
-      const flow = flows.find((f) => f.id === id);
-      flow.status = status;
-      return { id, status };
-    }, { ms: 350 });
-  },
+  list: () => axiosClient.get(ENDPOINTS.FLOWS).then(unwrap),
+  templates: () => axiosClient.get(`${ENDPOINTS.FLOWS}/templates`).then(unwrap),
+  get: (id) => axiosClient.get(`${ENDPOINTS.FLOWS}/${id}`).then(unwrap),
+  create: ({ template = 'blank', name } = {}) => axiosClient.post(ENDPOINTS.FLOWS, { template, name }).then(unwrap),
+  /** body: { name?, description?, languages?, settings?, nodes?, edges? } */
+  save: (id, body) => axiosClient.put(`${ENDPOINTS.FLOWS}/${id}`, body).then(unwrap),
+  setStatus: (id, status) => axiosClient.patch(`${ENDPOINTS.FLOWS}/${id}/status`, { status }).then(unwrap),
+  duplicate: (id) => axiosClient.post(`${ENDPOINTS.FLOWS}/${id}/duplicate`).then(unwrap),
+  remove: (id) => axiosClient.delete(`${ENDPOINTS.FLOWS}/${id}`).then(unwrap),
+  sessions: (id, limit = 20) => axiosClient.get(`${ENDPOINTS.FLOWS}/${id}/sessions`, { params: { limit } }).then(unwrap),
 };

@@ -9,6 +9,18 @@ const env = {
   mongoUri:
     process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/whatsapp-cloud-platform',
   externalDbUri: process.env.EXTERNAL_DB_URI || '',
+
+  // Company (external) database behaviour used by flows and audiences.
+  company: {
+    // Flows may create / cancel orders in the company database only when this is "true".
+    // The EXTERNAL_DB_URI user then needs write access to the "orders" collection.
+    writesEnabled: process.env.EXTERNAL_DB_WRITES_ENABLED === 'true',
+    // Company phones are usually stored without a country code (e.g. 9876543210).
+    defaultCountryCode: (process.env.COMPANY_DEFAULT_COUNTRY_CODE || '91').replace(/\D/g, ''),
+    // Prefix for order ids created from WhatsApp, e.g. WA2612110042.
+    orderIdPrefix: process.env.COMPANY_ORDER_ID_PREFIX || 'WA',
+    timezoneOffset: process.env.COMPANY_TZ_OFFSET || '+05:30',
+  },
   jwtSuperAdminSecret:
     process.env.JWT_SUPER_ADMIN_SECRET || 'dev_super_admin_secret',
   jwtAdminSecret: process.env.JWT_ADMIN_SECRET || 'dev_admin_secret',

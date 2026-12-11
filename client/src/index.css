@@ -40,6 +40,11 @@
   --color-info-soft: #eaf0f6;
   --color-info-ink: #274e73;
 
+  /* Company-data steps in the flow builder */
+  --color-data: #6a4c9c;
+  --color-data-soft: #f1edf7;
+  --color-data-ink: #533a7e;
+
   /* Chart series */
   --color-series-muted: #8c8c8c;
 
@@ -105,3 +110,40 @@
 @utility tabular {
   font-variant-numeric: tabular-nums;
 }
+
+/* Flow builder canvas (React Flow), tuned to the tokens above. */
+.flow-canvas .react-flow {
+  --xy-background-color: var(--color-canvas);
+  --xy-background-pattern-dots-color-default: rgb(23 23 23 / 0.14);
+  --xy-edge-stroke-default: #a3a3a3;
+  --xy-edge-stroke-width-default: 1.5;
+  --xy-edge-stroke-selected-default: var(--color-accent);
+  --xy-connectionline-stroke-default: var(--color-accent);
+  --xy-connectionline-stroke-width-default: 2;
+  --xy-handle-background-color-default: var(--color-surface);
+  --xy-handle-border-color-default: var(--color-ink-3);
+  --xy-minimap-background-color-default: var(--color-surface);
+  --xy-controls-button-background-color-default: var(--color-surface);
+  --xy-controls-button-background-color-hover-default: var(--color-raised);
+  --xy-controls-button-border-color-default: var(--color-line);
+  --xy-selection-background-color-default: rgb(29 122 85 / 0.06);
+  --xy-selection-border-default: 1px dashed var(--color-accent);
+  font-family: var(--font-sans);
+}
+.flow-canvas .react-flow__handle {
+  width: 12px;
+  height: 12px;
+  border-width: 2px;
+  transition: transform 120ms var(--ease-out-soft), border-color 120ms;
+}
+.flow-canvas .react-flow__handle:hover,
+.flow-canvas .react-flow__handle.connectingfrom,
+.flow-canvas .react-flow__handle.valid {
+  transform: scale(1.35);
+  border-color: var(--color-accent);
+}
+.flow-canvas .react-flow__handle.react-flow__handle-right { transform-origin: center; }
+.flow-canvas .react-flow__edge:hover .react-flow__edge-path { stroke: var(--color-ink-2); }
+.flow-canvas .react-flow__controls { box-shadow: var(--shadow-float); border-radius: var(--radius-control); overflow: hidden; }
+.flow-canvas .react-flow__minimap { border-radius: var(--radius-card); box-shadow: var(--shadow-float); overflow: hidden; }
+.flow-canvas .react-flow__attribution { display: none; }

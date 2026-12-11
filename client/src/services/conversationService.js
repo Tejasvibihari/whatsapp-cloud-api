@@ -52,6 +52,12 @@ export const conversationService = {
     return data.data;
   },
 
+  /** Lets chatbot flows answer this customer again after a hand-off. */
+  async resumeBot(id) {
+    const { data } = await axiosClient.post(`${BASE}/${id}/resume-bot`);
+    return data.data;
+  },
+
   async markRead(id) {
     const { data } = await axiosClient.post(`${BASE}/${id}/read`);
     return data.data;

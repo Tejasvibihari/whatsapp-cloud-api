@@ -109,6 +109,11 @@ export default function MessagesPage() {
       patchConversations((items) =>
         items.map((c) => (c.lastMessage?.id === data.id ? { ...c, lastMessage: { ...c.lastMessage, status: data.status } } : c)),
       );
+    } else if (type === 'handoff') {
+      // A flow handed the chat to the team, or someone resumed the bot.
+      const { conversation } = data;
+      patchConversations((items) => items.map((c) => (c.id === conversation.id ? { ...c, botPaused: conversation.botPaused, handoff: conversation.handoff } : c)));
+      patchThread(conversation.id, (t) => ({ ...t, conversation: { ...t.conversation, botPaused: conversation.botPaused, handoff: conversation.handoff } }));
     } else if (type === 'read') {
       patchConversations((items) => items.map((c) => (c.id === data.conversationId ? { ...c, unread: 0 } : c)));
     } else if (type === 'resync') {
@@ -273,6 +278,7 @@ export default function MessagesPage() {
             hasMore={open?.hasMore}
             loadingOlder={loadingOlder}
             onLoadOlder={loadOlder}
+            onResumeBot={() => conversationService.resumeBot(open.conversation.id).catch(() => {})}
           />
         ) : (
           <div className="flex flex-1 items-center justify-center bg-canvas">

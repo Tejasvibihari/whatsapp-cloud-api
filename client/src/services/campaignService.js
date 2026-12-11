@@ -32,7 +32,8 @@ export const campaignService = {
     return Math.min(TOTAL_OPTED_IN, Math.round(raw * (1 - 0.12 * (tags.length - 1))));
   },
 
-  create({ name, templateId, audience, sendNow, scheduledAt }) {
+  /** Company audiences pass `recipients` (resolved count) and `audienceLabel`. */
+  create({ name, templateId, audience, recipients, audienceLabel, audienceSource, sendNow, scheduledAt }) {
     return mockRequest('campaigns', () => {
       const tpl = templates.find((t) => t.id === templateId);
       const campaign = {
@@ -40,8 +41,8 @@ export const campaignService = {
         name,
         templateId,
         templateName: tpl?.name,
-        audience,
-        recipients: campaignService.estimateRecipients(audience),
+        audience: audienceSource === 'company' ? [audienceLabel] : audience,
+        recipients: recipients ?? campaignService.estimateRecipients(audience),
         status: sendNow ? 'sending' : 'scheduled',
         scheduledAt: sendNow ? new Date().toISOString() : scheduledAt,
         stats: sendNow ? { sent: 0, delivered: 0, read: 0, failed: 0 } : null,

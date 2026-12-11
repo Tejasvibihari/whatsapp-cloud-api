@@ -6,6 +6,7 @@ const WhatsAppMessage = require('../whatsapp/whatsappMessage.model');
 const Conversation = require('../conversations/conversation.model');
 const { toMessageDTO, toConversationDTO, lastMessageFields } = require('../conversations/conversation.presenter');
 const { publish } = require('../../realtime/inboxEvents');
+const { handleInbound: runFlows } = require('../flows/flow.engine');
 
 const MEDIA_TYPES = ['image', 'video', 'audio', 'document', 'sticker'];
 const MEDIA_LABELS = { image: 'Photo', video: 'Video', audio: 'Audio', document: 'Document', sticker: 'Sticker' };
@@ -146,6 +147,9 @@ async function recordInbound(adminId, msg, profileName) {
     conversation: toConversationDTO(conversation),
     message: toMessageDTO(message),
   });
+
+  // Chatbot flows reply in the background; messages from one customer stay in order.
+  runFlows({ adminId, waId, msg, profileName: profileName || conversation.name });
 }
 
 /* ---------------------------------------------------------------- statuses */

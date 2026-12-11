@@ -1,4 +1,7 @@
 import { Alert, Checkbox, Input, SkeletonText } from '@/components/ui';
+import { cn } from '@/utils/cn';
+import { CompanyAudience } from './CompanyAudience';
+import { describeCompanyAudience } from './audienceSelection';
 import { ErrorState } from '@/components/common/ErrorState';
 import { formatDateTime, formatNumber } from '@/utils/format';
 import { TemplateOptions } from '@/features/templates/TemplateOptions';
@@ -20,12 +23,47 @@ export function TemplateStep({ templates, form, setField, error }) {
   );
 }
 
-export function AudienceStep({ audiences, loading, loadError, onRetry, form, toggleTag, estimate, error }) {
+const SOURCES = [
+  { id: 'tags', label: 'Contact tags', hint: 'Opted-in contacts in this platform' },
+  { id: 'company', label: 'Company customers', hint: 'Users registered in your app / website' },
+];
+
+export function AudienceStep({ form, setField, error, companyAllowed, ...tagProps }) {
+  const source = companyAllowed ? form.audienceSource : 'tags';
+  return (
+    <div className="flex flex-col gap-4">
+      {companyAllowed && (
+        <div role="radiogroup" aria-label="Audience source" className="grid gap-2 sm:grid-cols-2">
+          {SOURCES.map((s) => (
+            <label
+              key={s.id}
+              className={cn(
+                'flex cursor-pointer flex-col rounded-control border px-3 py-2.5 transition-colors',
+                source === s.id ? 'border-accent bg-accent-soft/50' : 'border-line hover:border-line-strong',
+              )}
+            >
+              <input type="radio" name="audience-source" className="sr-only" checked={source === s.id} onChange={() => setField('audienceSource', s.id)} />
+              <span className="text-sm text-ink">{s.label}</span>
+              <span className="text-xs text-ink-3">{s.hint}</span>
+            </label>
+          ))}
+        </div>
+      )}
+      {error && <Alert variant="error">{error}</Alert>}
+      {source === 'company' ? (
+        <CompanyAudience value={form.company} onChange={(v) => setField('company', v)} />
+      ) : (
+        <TagAudience form={form} {...tagProps} />
+      )}
+    </div>
+  );
+}
+
+function TagAudience({ audiences, loading, loadError, onRetry, form, toggleTag, estimate }) {
   if (loadError) return <ErrorState error={loadError} onRetry={onRetry} what="audience segments" />;
   if (loading || !audiences) return <SkeletonText lines={6} label="Loading segments" />;
   return (
     <div className="flex flex-col gap-4">
-      {error && <Alert variant="error">{error}</Alert>}
       <fieldset>
         <legend className="mb-3 text-[13px] text-ink-2">Send to opted-in contacts with any of these tags</legend>
         <div className="grid gap-2 sm:grid-cols-2">
@@ -76,7 +114,7 @@ export function ReviewStep({ form, template, estimate }) {
   const rows = [
     ['Campaign', form.name],
     ['Template', <span key="t" className="font-mono">{template?.name}</span>],
-    ['Audience', form.audience.join(', ')],
+    ['Audience', form.audienceSource === 'company' ? describeCompanyAudience(form.company) : form.audience.join(', ')],
     ['Recipients', <span key="r" className="font-mono tabular">{formatNumber(estimate)}</span>],
     ['Send', form.sendNow ? 'Immediately' : formatDateTime(new Date(form.scheduledAt).toISOString())],
   ];
