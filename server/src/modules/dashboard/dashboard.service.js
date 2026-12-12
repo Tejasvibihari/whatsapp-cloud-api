@@ -1,4 +1,3 @@
-const mongoose = require('mongoose');
 const WhatsAppMessage = require('../whatsapp/whatsappMessage.model');
 const Conversation = require('../conversations/conversation.model');
 const Campaign = require('../campaigns/campaign.model');
@@ -85,12 +84,13 @@ async function failureReasons(match, since) {
 }
 
 /**
- * Message stats for one admin (adminId) or the whole platform (null, super admin).
+ * Message stats for one admin's selected WhatsApp account (scope) or the whole
+ * platform (null, super admin). Leads are shared by all of an admin's accounts.
  * Last 7 days are compared with the 7 days before.
  */
-async function overview(adminId) {
-  const match = adminId ? { admin: new mongoose.Types.ObjectId(String(adminId)) } : {};
-  const owner = adminId ? { admin: adminId } : {};
+async function overview(scope) {
+  const match = scope ? { admin: scope.admin, account: scope.account } : {};
+  const owner = match;
   const since = startOfDayIST(DAYS - 1);
   const weekAgo = startOfDayIST(6);
   const dayAgo = new Date(Date.now() - DAY_MS);
@@ -124,12 +124,12 @@ async function overview(adminId) {
     hasData: dailyVolume.some((d) => d.sent > 0) || totalChats > 0,
   };
 
-  if (adminId) {
+  if (scope) {
     const [campaigns, leads, activeFlows, botRuns] = await Promise.all([
-      campaignService.listCampaigns(adminId),
-      Lead.countDocuments({ admin: adminId }),
-      Flow.countDocuments({ admin: adminId, status: 'active' }),
-      FlowSession.countDocuments({ admin: adminId, createdAt: { $gte: weekAgo } }),
+      campaignService.listCampaigns(scope),
+      Lead.countDocuments({ admin: scope.admin }),
+      Flow.countDocuments({ ...owner, status: 'active' }),
+      FlowSession.countDocuments({ ...owner, createdAt: { $gte: weekAgo } }),
     ]);
     result.recentCampaigns = campaigns.filter((c) => c.status !== 'draft').slice(0, 5);
     Object.assign(result.activity, { leads, activeFlows, botRuns });

@@ -1,12 +1,13 @@
 const express = require('express');
 const validate = require('../../middlewares/validate.middleware');
 const { authenticateAdmin } = require('../../middlewares/auth.middleware');
+const { withAccount } = require('../../middlewares/account.middleware');
 const controller = require('./whatsapp.controller');
 const { validateSendMessage, validateBulkMessage } = require('./whatsapp.validation');
 
 const router = express.Router();
 
-router.use(authenticateAdmin);
+router.use(authenticateAdmin, withAccount);
 
 // Checks the saved Phone Number ID + token against Meta.
 router.post('/verify', controller.verify);

@@ -1,11 +1,16 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowDown, ArrowLeft } from 'lucide-react';
+import { ArrowDown, ArrowLeft, Upload } from 'lucide-react';
 import { Avatar, Badge, Button, SkeletonText } from '@/components/ui';
 import { ErrorState } from '@/components/common/ErrorState';
 import { formatDate } from '@/utils/format';
 import { MessageBubble } from './MessageBubble';
+import { useAccounts } from '@/hooks/useAccounts';
 import { Composer } from './Composer';
 import { TemplatePicker } from './TemplatePicker';
+import { AttachmentPreview } from './AttachmentPreview';
+import { releaseAttachments, toAttachments } from './media';
+import { LocationModal } from './LocationModal';
+import { ContactModal } from './ContactModal';
 
 const NEAR_BOTTOM_PX = 120;
 
@@ -47,6 +52,9 @@ export function ChatThread({
   onBack,
   onSendText,
   onSendTemplate,
+  onSendMedia,
+  onSendLocation,
+  onSendContacts,
   hasMore,
   loadingOlder,
   onLoadOlder,
@@ -55,6 +63,12 @@ export function ChatThread({
   const scrollRef = useRef(null);
   const anchor = useRef({ threadId: null, firstId: null, lastId: null, height: 0, nearBottom: true });
   const [pickerOpen, setPickerOpen] = useState(false);
+  const { activeNumber } = useAccounts();
+  const [locationOpen, setLocationOpen] = useState(false);
+  const [contactOpen, setContactOpen] = useState(false);
+  const [attachments, setAttachments] = useState([]);
+  const [dragging, setDragging] = useState(false);
+  const dragDepth = useRef(0);
   const [showJump, setShowJump] = useState(false);
   const now = useNow();
   const messages = thread?.messages ?? [];
@@ -102,6 +116,52 @@ export function ChatThread({
 
   const windowOpen = Boolean(thread?.windowExpiresAt && new Date(thread.windowExpiresAt).getTime() > now);
 
+  // Attachments belong to one chat: drop them when switching conversations.
+  const threadId = thread?.id;
+  useEffect(() => {
+    setAttachments((items) => {
+      releaseAttachments(items);
+      return [];
+    });
+  }, [threadId]);
+
+  const addFiles = (files, options) => setAttachments((items) => [...items, ...toAttachments(files, options)].slice(0, 10));
+  const closeAttachments = () =>
+    setAttachments((items) => {
+      releaseAttachments(items);
+      return [];
+    });
+  const sendAttachments = async (items) => {
+    // The page keeps the local preview URLs for the optimistic bubbles, so don't revoke here.
+    setAttachments([]);
+    await onSendMedia(items);
+  };
+
+  const hasFiles = (e) => [...(e.dataTransfer?.types || [])].includes('Files');
+  const dropProps = windowOpen
+    ? {
+        onDragEnter: (e) => {
+          if (!hasFiles(e)) return;
+          e.preventDefault();
+          dragDepth.current += 1;
+          setDragging(true);
+        },
+        onDragOver: (e) => hasFiles(e) && e.preventDefault(),
+        onDragLeave: () => {
+          dragDepth.current = Math.max(0, dragDepth.current - 1);
+          if (dragDepth.current === 0) setDragging(false);
+        },
+        onDrop: (e) => {
+          if (!hasFiles(e)) return;
+          e.preventDefault();
+          dragDepth.current = 0;
+          setDragging(false);
+          const files = [...e.dataTransfer.files];
+          if (files.length) addFiles(files);
+        },
+      }
+    : {};
+
   return (
     <section aria-label={thread ? `Conversation with ${thread.name}` : 'Conversation'} className="flex min-h-0 flex-1 flex-col">
       <header className="flex h-16 shrink-0 items-center gap-3 border-b border-line bg-surface px-3 sm:px-4">
@@ -111,7 +171,10 @@ export function ChatThread({
             <Avatar name={thread.name} size="md" />
             <div className="min-w-0 flex-1">
               <h2 className="truncate text-sm font-medium text-ink">{thread.name}</h2>
-              <p className="font-mono text-xs text-ink-3 tabular">{thread.phone}</p>
+              <p className="font-mono text-xs text-ink-3 tabular">
+                {thread.phone}
+                {activeNumber?.displayNumber && <span className="font-sans"> · on {activeNumber.name || activeNumber.displayNumber}</span>}
+              </p>
             </div>
             {thread.botPaused && (
               <div className="flex items-center gap-1.5">
@@ -135,8 +198,24 @@ export function ChatThread({
         )}
       </header>
 
-      <div className="relative min-h-0 flex-1">
-        <div ref={scrollRef} onScroll={onScroll} className="h-full overflow-y-auto bg-canvas px-3 py-4 sm:px-6">
+      <div className="relative min-h-0 flex-1" {...dropProps}>
+        {dragging && (
+          <div className="pointer-events-none absolute inset-3 z-30 flex flex-col items-center justify-center gap-2 rounded-panel border-2 border-dashed border-accent bg-accent-soft/90 text-accent-ink">
+            <Upload aria-hidden="true" className="size-8" strokeWidth={1.5} />
+            <p className="text-sm font-medium">Drop files to send</p>
+          </div>
+        )}
+        {attachments.length > 0 && (
+          <AttachmentPreview
+            key={threadId}
+            items={attachments}
+            onChange={setAttachments}
+            onClose={closeAttachments}
+            onAddFiles={addFiles}
+            onSend={sendAttachments}
+          />
+        )}
+        <div ref={scrollRef} onScroll={onScroll} className="h-full overflow-y-auto bg-[#efeae2] px-3 py-4 sm:px-6">
           {error && <ErrorState error={error} onRetry={onRetry} what="this conversation" />}
           {loading && !thread && <SkeletonText lines={5} className="mx-auto max-w-md pt-8" />}
           {thread && hasMore && (
@@ -183,13 +262,20 @@ export function ChatThread({
 
       {thread && (
         <>
+          <div hidden={attachments.length > 0}>
           <Composer
             key={thread.id}
             windowOpen={windowOpen}
             windowExpiresAt={thread.windowExpiresAt}
             onSendText={onSendText}
             onOpenTemplates={() => setPickerOpen(true)}
+            onPickFiles={addFiles}
+            onOpenLocation={() => setLocationOpen(true)}
+            onOpenContact={() => setContactOpen(true)}
           />
+          </div>
+          <LocationModal open={locationOpen} onClose={() => setLocationOpen(false)} onSend={onSendLocation} />
+          <ContactModal open={contactOpen} onClose={() => setContactOpen(false)} onSend={onSendContacts} />
           <TemplatePicker open={pickerOpen} onClose={() => setPickerOpen(false)} contactName={thread.name} onSend={onSendTemplate} />
         </>
       )}

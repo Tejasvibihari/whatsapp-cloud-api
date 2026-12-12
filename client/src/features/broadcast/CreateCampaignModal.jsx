@@ -1,8 +1,10 @@
 import { useState } from 'react';
-import { Button, Modal, SkeletonText, useToast } from '@/components/ui';
+import { Button, Modal, Select, SkeletonText, useToast } from '@/components/ui';
 import { ErrorState } from '@/components/common/ErrorState';
 import { StepIndicator } from '@/components/common/StepIndicator';
 import { useAsync } from '@/hooks/useAsync';
+import { useAccounts } from '@/hooks/useAccounts';
+import { numberLabel } from '@/services/accountService';
 import { campaignService } from '@/services/campaignService';
 import { templateService } from '@/services/templateService';
 import { formatNumber } from '@/utils/format';
@@ -54,9 +56,15 @@ export function CreateCampaignModal({ onClose, onCreated }) {
   const [form, setForm] = useState(EMPTY);
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
+  const { activeMeta, activeNumberId } = useAccounts();
+  // "Send from": any number of the selected Meta account (templates belong to the Meta account).
+  const numbers = (activeMeta?.numbers ?? []).filter((n) => n.onMeta !== false);
+  const [fromId, setFromId] = useState(activeNumberId);
+  const from = numbers.find((n) => n.id === fromId);
+  const fromLabel = from ? [from.displayNumber, from.name].filter(Boolean).join(' · ') : '';
 
   const templates = useAsync(() => templateService.list({ status: 'approved' }), []);
-  const contacts = useAsync(() => campaignService.contactAudiences(), []);
+  const contacts = useAsync(() => campaignService.contactAudiences(fromId), [fromId]);
 
   const setField = (k, v) => setForm((f) => ({ ...f, [k]: v }));
   const template = templates.data?.find((t) => t.id === form.templateId);
@@ -87,6 +95,7 @@ export function CreateCampaignModal({ onClose, onCreated }) {
       };
       const audience = { label: describeAudience(form), selection };
       const created = await campaignService.create({
+        fromAccountId: fromId,
         name: form.name.trim(),
         templateId: form.templateId,
         variables: form.variables,
@@ -114,16 +123,31 @@ export function CreateCampaignModal({ onClose, onCreated }) {
     if (step === 0) {
       if (templates.error) return <ErrorState error={templates.error} onRetry={templates.reload} what="templates" />;
       if (!templates.data) return <SkeletonText lines={6} label="Loading templates from WhatsApp" />;
-      return <TemplateStep templates={templates.data} form={form} setField={setField} onPickTemplate={pickTemplate} errors={errors} />;
+      return (
+        <div className="flex flex-col gap-5">
+          <Select
+            label="Send from"
+            options={numbers.map((n) => ({ value: n.id, label: [n.displayNumber || `ID ${n.phoneNumberId}`, n.name].filter(Boolean).join(' · ') }))}
+            value={fromId ?? ''}
+            onChange={(e) => setFromId(e.target.value)}
+            hint={`Numbers of ${activeMeta?.name ?? 'this Meta account'}. Replies come back to this number’s inbox.`}
+            className="max-w-sm"
+          />
+          <TemplateStep templates={templates.data} form={form} setField={setField} onPickTemplate={pickTemplate} errors={errors} />
+        </div>
+      );
     }
     if (step === 1) return <AudienceStep form={form} setField={setField} error={errors.audience} contacts={contacts} estimate={estimate} />;
     if (step === 2) return <ScheduleStep form={form} setField={setField} errors={errors} />;
-    return <ReviewStep form={form} template={template} estimate={estimate} />;
+    return <ReviewStep form={form} template={template} estimate={estimate} fromLabel={fromLabel} />;
   };
 
   return (
     <Modal open onClose={onClose} size="xl" dismissible={!saving}>
-      <Modal.Header title="New broadcast" description="Send an approved WhatsApp template to customers, Repairo Moto leads, your leads and inbox contacts." />
+      <Modal.Header
+        title="New broadcast"
+        description={`From ${numberLabel(from) || 'the selected number'} on ${activeMeta?.name ?? 'this Meta account'}. Send an approved template to customers, Repairo Moto leads, your leads and inbox contacts.`}
+      />
       <div className="border-b border-line px-5 py-3">
         <StepIndicator steps={STEPS} current={step} />
       </div>

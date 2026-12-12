@@ -9,22 +9,21 @@ const { isValidVerifyToken, hasValidSignature, processPayload } = require('./wha
  */
 const router = express.Router();
 
-router.get(
-  '/',
-  asyncHandler(async (req, res) => {
-    const mode = req.query['hub.mode'];
-    const token = req.query['hub.verify_token'];
-    const challenge = req.query['hub.challenge'];
+// Shared URL: /api/v1/webhooks/whatsapp   Per Meta account: /api/v1/webhooks/whatsapp/<metaAccountId>
+// The per-account URL only accepts that account's verify token and app secret.
+const verify = asyncHandler(async (req, res) => {
+  const mode = req.query['hub.mode'];
+  const token = req.query['hub.verify_token'];
+  const challenge = req.query['hub.challenge'];
 
-    if (mode === 'subscribe' && (await isValidVerifyToken(token))) {
-      return res.status(200).type('text/plain').send(String(challenge ?? ''));
-    }
-    return res.sendStatus(403);
-  })
-);
+  if (mode === 'subscribe' && (await isValidVerifyToken(token, req.params.metaId))) {
+    return res.status(200).type('text/plain').send(String(challenge ?? ''));
+  }
+  return res.sendStatus(403);
+});
 
-router.post('/', (req, res) => {
-  if (!hasValidSignature(req)) return res.sendStatus(401);
+const receive = asyncHandler(async (req, res) => {
+  if (!(await hasValidSignature(req, req.params.metaId))) return res.sendStatus(401);
 
   // Acknowledge at once: Meta retries (and eventually disables the webhook)
   // when it does not get a fast 200.
@@ -33,5 +32,10 @@ router.post('/', (req, res) => {
     console.error('[webhook] processing failed:', error.message);
   });
 });
+
+router.get('/', verify);
+router.post('/', receive);
+router.get('/:metaId', verify);
+router.post('/:metaId', receive);
 
 module.exports = router;

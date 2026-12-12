@@ -10,6 +10,8 @@ const STATUSES = ['draft', 'scheduled', 'sending', 'completed', 'failed'];
 const campaignSchema = new mongoose.Schema(
   {
     admin: { type: mongoose.Schema.Types.ObjectId, ref: 'Admin', required: true, index: true },
+    // The WhatsApp account (number) this belongs to. See accounts/account.model.js.
+    account: { type: mongoose.Schema.Types.ObjectId, ref: 'WhatsAppAccount', default: null },
     name: { type: String, required: true, trim: true, maxlength: 120 },
     template: {
       name: { type: String, required: true },
@@ -49,7 +51,7 @@ const campaignSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-campaignSchema.index({ admin: 1, createdAt: -1 });
+campaignSchema.index({ admin: 1, account: 1, createdAt: -1 });
 campaignSchema.index({ status: 1, scheduledAt: 1 });
 
 module.exports = mongoose.model('Campaign', campaignSchema);

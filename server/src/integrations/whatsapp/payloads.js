@@ -1,7 +1,7 @@
 const ApiError = require('../../utils/ApiError');
 
 const MEDIA_TYPES = ['image', 'video', 'audio', 'document', 'sticker'];
-const MESSAGE_TYPES = ['text', 'template', 'interactive', 'reaction', ...MEDIA_TYPES];
+const MESSAGE_TYPES = ['text', 'template', 'interactive', 'reaction', 'location', 'contacts', ...MEDIA_TYPES];
 
 const MAX_TEXT_LENGTH = 4096;
 const MAX_CAPTION_LENGTH = 1024;
@@ -76,6 +76,41 @@ function buildInteractive(spec) {
   return { type: 'interactive', interactive: spec.interactive };
 }
 
+function buildLocation(spec) {
+  const latitude = Number(spec.latitude);
+  const longitude = Number(spec.longitude);
+  if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90) fail('location "latitude" must be between -90 and 90');
+  if (!Number.isFinite(longitude) || longitude < -180 || longitude > 180) fail('location "longitude" must be between -180 and 180');
+  const location = { latitude, longitude };
+  for (const key of ['name', 'address']) {
+    if (spec[key] === undefined || spec[key] === null || spec[key] === '') continue;
+    if (typeof spec[key] !== 'string' || spec[key].length > 1000) fail(`location "${key}" must be text`);
+    location[key] = spec[key].trim();
+  }
+  return { type: 'location', location };
+}
+
+/** contacts: [{ name, phone }] (simple form) or full Cloud API contact objects. */
+function buildContacts(spec) {
+  if (!Array.isArray(spec.contacts) || spec.contacts.length === 0 || spec.contacts.length > 10) {
+    fail('contacts message requires 1-10 "contacts"');
+  }
+  const contacts = spec.contacts.map((c) => {
+    if (!isPlainObject(c)) fail('every contact must be an object');
+    if (isPlainObject(c.name)) return c; // already in Cloud API shape
+    const name = typeof c.name === 'string' ? c.name.trim() : '';
+    const phone = typeof c.phone === 'string' ? c.phone.trim() : '';
+    if (!name) fail('every contact needs a "name"');
+    if (!/^\+?[\d\s()-]{5,20}$/.test(phone)) fail(`contact "${name}" needs a valid phone number`);
+    const [first, ...rest] = name.split(/\s+/);
+    return {
+      name: { formatted_name: name, first_name: first, ...(rest.length && { last_name: rest.join(' ') }) },
+      phones: [{ phone, type: 'CELL', wa_id: phone.replace(/\D/g, '') }],
+    };
+  });
+  return { type: 'contacts', contacts };
+}
+
 function buildReaction(spec) {
   if (typeof spec.messageId !== 'string' || !spec.messageId) fail('reaction requires "messageId"');
   if (typeof spec.emoji !== 'string') fail('reaction requires "emoji" (use an empty string to remove)');
@@ -109,6 +144,10 @@ function buildMessageBody(spec) {
       return buildInteractive(spec);
     case 'reaction':
       return buildReaction(spec);
+    case 'location':
+      return buildLocation(spec);
+    case 'contacts':
+      return buildContacts(spec);
     default:
       return buildMedia(spec);
   }

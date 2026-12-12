@@ -7,6 +7,8 @@ const SuperAdmin = require('./superAdmin.model');
 const SuperSettings = require('./superSettings.model');
 const Admin = require('../admin/admin.model');
 const AdminSettings = require('../admin/adminSettings.model');
+const WhatsAppAccount = require('../accounts/account.model');
+const MetaAccount = require('../accounts/metaAccount.model');
 const { normalizeMobile } = require('../admin/admin.validation');
 
 const ALLOWED_SETTINGS_FIELDS = [
@@ -225,6 +227,9 @@ async function deleteAdmin(adminId) {
     throw new ApiError(404, 'Admin not found');
   }
   await AdminSettings.deleteOne({ admin: admin._id });
+  // Frees the phone numbers so they can be connected again elsewhere.
+  await WhatsAppAccount.deleteMany({ admin: admin._id });
+  await MetaAccount.deleteMany({ admin: admin._id });
 }
 
 module.exports = {

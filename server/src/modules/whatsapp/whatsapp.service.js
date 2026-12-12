@@ -3,7 +3,8 @@ const ApiError = require('../../utils/ApiError');
 const { WhatsAppApiError, buildMessageBody, normalizeRecipient } = require('../../integrations/whatsapp');
 const { enqueueSendJobs } = require('../../queues/whatsapp.queue');
 const WhatsAppMessage = require('./whatsappMessage.model');
-const { getClientForAdmin } = require('./whatsapp.credentials');
+const { getClient } = require('./whatsapp.credentials');
+const { own } = require('../accounts/scope');
 
 const MAX_BULK_RECIPIENTS = 1000;
 
@@ -39,8 +40,8 @@ function errorFields(error) {
   };
 }
 
-async function verifyConnection(adminId) {
-  const client = await getClientForAdmin(adminId);
+async function verifyConnection(scope) {
+  const client = await getClient(scope);
   try {
     const info = await client.getPhoneNumberInfo();
     return {
@@ -59,15 +60,15 @@ async function verifyConnection(adminId) {
  * Sends one message immediately (no queue) and records it.
  * `spec` is the friendly message spec - see buildMessageBody().
  */
-async function sendNow(adminId, to, spec, { source = 'api', batchId = null, replyTo = null } = {}) {
+async function sendNow(scope, to, spec, { source = 'api', batchId = null, replyTo = null } = {}) {
   const recipient = normalizeRecipient(to);
   if (!recipient) throw new ApiError(400, `Invalid WhatsApp number: ${to}`);
 
   const body = buildMessageBody(spec);
-  const client = await getClientForAdmin(adminId);
+  const client = await getClient(scope);
 
   const log = await WhatsAppMessage.create({
-    admin: adminId,
+    ...own(scope),
     batchId,
     source,
     to: recipient,
@@ -101,7 +102,7 @@ async function sendNow(adminId, to, spec, { source = 'api', batchId = null, repl
  * @param recipients  array of "9198..." or { to, components? } (components only for templates)
  * @param spec        friendly message spec shared by all recipients
  */
-async function enqueueBulk(adminId, recipients, spec, { source = 'api', batchId } = {}) {
+async function enqueueBulk(scope, recipients, spec, { source = 'api', batchId } = {}) {
   if (!Array.isArray(recipients) || recipients.length === 0) {
     throw new ApiError(400, 'recipients must be a non-empty array');
   }
@@ -110,7 +111,7 @@ async function enqueueBulk(adminId, recipients, spec, { source = 'api', batchId 
   }
 
   const baseBody = buildMessageBody(spec); // validates the spec once
-  await getClientForAdmin(adminId); // fail fast when credentials are missing
+  await getClient(scope); // fail fast when credentials are missing
 
   const finalBatchId = batchId || crypto.randomUUID();
   const seen = new Set();
@@ -136,7 +137,7 @@ async function enqueueBulk(adminId, recipients, spec, { source = 'api', batchId 
       body = buildMessageBody({ ...spec, components: entry.components });
     }
 
-    docs.push({ admin: adminId, batchId: finalBatchId, source, to, type: body.type, body, text: previewText(body) });
+    docs.push({ ...own(scope), batchId: finalBatchId, source, to, type: body.type, body, text: previewText(body) });
   }
 
   if (docs.length === 0) {
@@ -146,10 +147,10 @@ async function enqueueBulk(adminId, recipients, spec, { source = 'api', batchId 
   const logs = await WhatsAppMessage.insertMany(docs);
 
   try {
-    await enqueueSendJobs(logs.map((log) => ({ logId: log._id, adminId })));
+    await enqueueSendJobs(logs.map((log) => ({ logId: log._id, adminId: scope.admin, accountId: scope.account })));
   } catch (error) {
     await WhatsAppMessage.updateMany(
-      { admin: adminId, batchId: finalBatchId, status: 'queued' },
+      { ...own(scope), batchId: finalBatchId, status: 'queued' },
       { $set: { status: 'failed', 'error.message': 'Queue unavailable - message was not sent', 'error.retryable': true } }
     );
     console.error('[whatsapp] failed to enqueue batch', finalBatchId, error.message);
@@ -159,9 +160,9 @@ async function enqueueBulk(adminId, recipients, spec, { source = 'api', batchId 
   return { batchId: finalBatchId, total: recipients.length, queued: logs.length, rejected };
 }
 
-async function getBatchStatus(adminId, batchId) {
+async function getBatchStatus(scope, batchId) {
   const rows = await WhatsAppMessage.aggregate([
-    { $match: { admin: adminId, batchId } },
+    { $match: { ...own(scope), batchId } },
     { $group: { _id: '$status', count: { $sum: 1 } } },
   ]);
 
@@ -172,7 +173,7 @@ async function getBatchStatus(adminId, batchId) {
   const total = Object.values(counts).reduce((sum, n) => sum + n, 0);
 
   const failedSamples = counts.failed
-    ? await WhatsAppMessage.find({ admin: adminId, batchId, status: 'failed' })
+    ? await WhatsAppMessage.find({ ...own(scope), batchId, status: 'failed' })
         .select('to error')
         .limit(20)
         .lean()

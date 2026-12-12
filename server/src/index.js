@@ -7,11 +7,14 @@ const app = require('./app');
 const { startWhatsAppWorker, stopWhatsAppWorker } = require('./queues/whatsapp.worker');
 const { closeWhatsAppQueue } = require('./queues/whatsapp.queue');
 const { startCampaignScheduler, stopCampaignScheduler } = require('./modules/campaigns/campaign.service');
+const { migrateAll: migrateAccounts } = require('./modules/accounts/account.service');
 
 async function startServer() {
   try {
     await connectDB();
     await connectExternalDB();
+    // Multi-account upgrade: old single credentials -> default WhatsApp account.
+    await migrateAccounts().catch((error) => console.error('[accounts] migration failed:', error.message));
     const server = app.listen(env.port, () => {
       console.log(`Server listening on port ${env.port}`);
     });

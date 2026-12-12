@@ -21,6 +21,8 @@ const whatsappMessageSchema = new mongoose.Schema(
       required: true,
       index: true,
     },
+    // The WhatsApp account (number) this belongs to. See accounts/account.model.js.
+    account: { type: mongoose.Schema.Types.ObjectId, ref: 'WhatsAppAccount', default: null },
     direction: { type: String, enum: DIRECTIONS, default: 'out' },
     conversation: { type: mongoose.Schema.Types.ObjectId, ref: 'Conversation', default: null },
     // Groups messages sent together (a broadcast, a bulk request).
@@ -75,8 +77,8 @@ whatsappMessageSchema.index(
   { unique: true, partialFilterExpression: { waMessageId: { $type: 'string' } } }
 );
 // Chat thread lookups (customer number in either direction, newest first, paged by _id).
-whatsappMessageSchema.index({ admin: 1, to: 1, _id: -1 });
-whatsappMessageSchema.index({ admin: 1, from: 1, _id: -1 });
+whatsappMessageSchema.index({ admin: 1, account: 1, to: 1, _id: -1 });
+whatsappMessageSchema.index({ admin: 1, account: 1, from: 1, _id: -1 });
 // Media proxy ownership check.
 whatsappMessageSchema.index({ admin: 1, 'media.id': 1 }, { sparse: true });
 

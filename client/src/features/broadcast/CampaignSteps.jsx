@@ -284,9 +284,10 @@ export function ScheduleStep({ form, setField, errors }) {
   );
 }
 
-export function ReviewStep({ form, template, estimate }) {
+export function ReviewStep({ form, template, estimate, fromLabel }) {
   const rows = [
     ['Campaign', form.name],
+    ...(fromLabel ? [['Send from', <span key="f" className="font-mono tabular">{fromLabel}</span>]] : []),
     ['Template', <span key="t" className="font-mono">{template?.name}</span>],
     ['Audience', describeAudience(form)],
     ['Recipients', <span key="r" className="font-mono tabular">up to {formatNumber(estimate)}</span>],

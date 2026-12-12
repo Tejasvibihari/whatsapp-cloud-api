@@ -29,9 +29,27 @@ function toMessageDTO(doc) {
     media: m.media?.id
       ? { id: m.media.id, mimeType: m.media.mimeType, filename: m.media.filename, caption: m.media.caption }
       : null,
+    location: locationOf(m),
+    contacts: contactsOf(m),
     replyTo: m.replyTo || null,
     clientRef: m.clientRef || null,
   };
+}
+
+// Outbound bodies (Cloud API payload) and inbound bodies (webhook message) share these shapes.
+function locationOf(m) {
+  const l = m.type === 'location' ? m.body?.location : null;
+  if (!l || !Number.isFinite(Number(l.latitude)) || !Number.isFinite(Number(l.longitude))) return null;
+  return { latitude: Number(l.latitude), longitude: Number(l.longitude), name: l.name || null, address: l.address || null };
+}
+
+function contactsOf(m) {
+  const list = m.type === 'contacts' && Array.isArray(m.body?.contacts) ? m.body.contacts : null;
+  if (!list) return null;
+  return list.map((c) => ({
+    name: c.name?.formatted_name || [c.name?.first_name, c.name?.last_name].filter(Boolean).join(' ') || 'Contact',
+    phones: (c.phones || []).map((p) => p.phone || p.wa_id).filter(Boolean),
+  }));
 }
 
 function windowExpiresAt(lastInboundAt) {

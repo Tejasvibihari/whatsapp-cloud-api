@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { FileText, RefreshCw } from 'lucide-react';
+import { FileText, Plus, RefreshCw } from 'lucide-react';
 import { Button, Card, DataTable, EmptyState, PageHeader, Select, Tabs, useToast } from '@/components/ui';
 import { ErrorState } from '@/components/common/ErrorState';
 import { SearchInput } from '@/components/common/SearchInput';
@@ -7,6 +7,7 @@ import { StatusBadge } from '@/components/common/StatusBadge';
 import { TEMPLATE_CATEGORIES, TEMPLATE_STATUS } from '@/constants/status';
 import { useAsync } from '@/hooks/useAsync';
 import { templateService } from '@/services/templateService';
+import { CreateTemplateModal } from '@/features/templates/CreateTemplateModal';
 import { TemplateDetailModal } from '@/features/templates/TemplateDetailModal';
 
 const CATEGORY_OPTIONS = Object.entries(TEMPLATE_CATEGORIES).map(([value, label]) => ({ value, label }));
@@ -26,7 +27,7 @@ const columns = [
   { key: 'status', header: 'Status', sortable: true, render: (t) => <StatusBadge map={TEMPLATE_STATUS} status={t.status} /> },
   {
     key: 'sendable', header: 'Broadcasts', hideBelow: 'md',
-    render: (t) => <span className="text-[13px] text-ink-2">{t.sendable ? 'Can send' : t.status === 'approved' ? 'Not supported yet' : '—'}</span>,
+    render: (t) => <span className="text-[13px] text-ink-2">{t.sendable ? 'Can send' : t.chatSendable ? 'Inbox only' : t.status === 'approved' ? 'Not supported yet' : '—'}</span>,
   },
 ];
 
@@ -37,6 +38,7 @@ export default function TemplatesPage() {
   const [category, setCategory] = useState('');
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(null);
+  const [creating, setCreating] = useState(false);
   const [syncing, setSyncing] = useState(false);
 
   const rows = useMemo(() => {
@@ -67,11 +69,24 @@ export default function TemplatesPage() {
 
   const filtered = query || category || status !== 'all';
 
+  const createButton = (
+    <Button variant="primary" icon={Plus} onClick={() => setCreating(true)}>
+      Create template
+    </Button>
+  );
+
   return (
     <>
       <PageHeader
-        description="Message templates registered on your WhatsApp Business Account. Create and edit them in Meta WhatsApp Manager, then sync here."
-        actions={<Button icon={RefreshCw} onClick={sync} loading={syncing}>Sync with Meta</Button>}
+        description="Message templates registered on your WhatsApp Business Account. Create new templates or sync the latest status from Meta."
+        actions={
+          <div className="flex flex-wrap gap-2">
+            <Button icon={RefreshCw} onClick={sync} loading={syncing}>
+              Sync with Meta
+            </Button>
+            {createButton}
+          </div>
+        }
       />
       {error ? (
         <ErrorState error={error} onRetry={reload} what="templates" />
@@ -95,12 +110,18 @@ export default function TemplatesPage() {
               <EmptyState
                 icon={FileText}
                 title={filtered ? 'No templates match' : 'No templates on this account'}
-                description={filtered ? 'Clear the filters or try another search.' : 'Create a template in Meta WhatsApp Manager, then sync.'}
+                description={filtered ? 'Clear the filters or try another search.' : 'Create a template to submit it to Meta, or sync existing ones.'}
+                action={!filtered ? createButton : undefined}
               />
             }
           />
         </Card>
       )}
+      <CreateTemplateModal
+        open={creating}
+        onClose={() => setCreating(false)}
+        onCreated={reload}
+      />
       <TemplateDetailModal template={open} onClose={() => setOpen(null)} />
     </>
   );

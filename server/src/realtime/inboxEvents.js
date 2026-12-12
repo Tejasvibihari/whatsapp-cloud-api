@@ -3,24 +3,26 @@
  *
  * Each logged-in admin tab opens GET /api/v1/admin/conversations/stream and
  * keeps it open. Whenever a message arrives or changes status we push an event
- * to every open tab of that admin.
+ * to every open tab of that admin that is looking at the same WhatsApp account.
  *
  * Connections live in this process's memory. That is fine for one API
  * process. If you run several API instances behind a load balancer, bridge
  * publish() through Redis pub/sub so every instance receives every event.
  */
 
+const { scopeKey } = require('../modules/accounts/scope');
+
 const HEARTBEAT_MS = 25000;
 
-/** adminId (string) -> Set of open responses */
+/** scope key (admin:account) -> Set of open responses */
 const subscribers = new Map();
 
 function write(res, event, data) {
   res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
 }
 
-function subscribe(adminId, req, res) {
-  const key = String(adminId);
+function subscribe(scope, req, res) {
+  const key = scopeKey(scope);
 
   res.status(200).set({
     'Content-Type': 'text/event-stream; charset=utf-8',
@@ -50,8 +52,9 @@ function subscribe(adminId, req, res) {
   });
 }
 
-function publish(adminId, event, data) {
-  const set = subscribers.get(String(adminId));
+/** scope: { admin, account } of the chat the event is about. */
+function publish(scope, event, data) {
+  const set = subscribers.get(scopeKey(scope));
   if (!set) return;
   for (const res of set) {
     try {

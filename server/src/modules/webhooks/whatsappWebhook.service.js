@@ -1,7 +1,12 @@
 const crypto = require('crypto');
+const mongoose = require('mongoose');
 const env = require('../../config/env');
 const { normalizeRecipient } = require('../../integrations/whatsapp');
 const AdminSettings = require('../admin/adminSettings.model');
+const WhatsAppAccount = require('../accounts/account.model');
+const MetaAccount = require('../accounts/metaAccount.model');
+const { decrypt } = require('../../utils/crypto');
+const { makeScope, own } = require('../accounts/scope');
 const WhatsAppMessage = require('../whatsapp/whatsappMessage.model');
 const Conversation = require('../conversations/conversation.model');
 const { toMessageDTO, toConversationDTO, lastMessageFields } = require('../conversations/conversation.presenter');
@@ -17,30 +22,63 @@ let warnedNoSecret = false;
 
 /* ------------------------------------------------------------------ verify */
 
-/** GET handshake: Meta sends hub.verify_token, we echo hub.challenge if it matches. */
-async function isValidVerifyToken(token) {
+/**
+ * GET handshake: Meta sends hub.verify_token, we echo hub.challenge if it matches.
+ * With `metaId` (per-account callback URL) only that Meta account's token counts.
+ */
+async function isValidVerifyToken(token, metaId = null) {
   if (!token) return false;
-  if (env.whatsapp.webhookVerifyToken && token === env.whatsapp.webhookVerifyToken) return true;
-  return Boolean(await AdminSettings.exists({ webhookVerifyToken: String(token) }));
+  const t = String(token);
+  if (metaId) {
+    if (!mongoose.isValidObjectId(metaId)) return false;
+    return Boolean(await MetaAccount.exists({ _id: metaId, webhookVerifyToken: t }));
+  }
+  if (env.whatsapp.webhookVerifyToken && t === env.whatsapp.webhookVerifyToken) return true;
+  return Boolean((await MetaAccount.exists({ webhookVerifyToken: t })) || (await AdminSettings.exists({ webhookVerifyToken: t })));
 }
 
-/** POST authenticity: HMAC-SHA256 of the raw body with the Meta App Secret. */
-function hasValidSignature(req) {
-  if (!env.whatsapp.appSecret) {
+const decryptOrNull = (v) => {
+  try {
+    return v ? decrypt(v) : null;
+  } catch {
+    return null;
+  }
+};
+
+/** App secrets to try: the env list, plus the saved secret of one (or every) Meta account. */
+async function appSecrets(metaId = null) {
+  const fromEnv = String(env.whatsapp.appSecret || '')
+    .split(',')
+    .map((x) => x.trim())
+    .filter(Boolean);
+  const query = metaId && mongoose.isValidObjectId(metaId) ? { _id: metaId } : { appSecret: { $gt: '' } };
+  const metas = await MetaAccount.find(query).select('appSecret').lean();
+  const saved = metas.map((m) => decryptOrNull(m.appSecret)).filter(Boolean);
+  return [...new Set([...saved, ...fromEnv])];
+}
+
+/**
+ * POST authenticity: HMAC-SHA256 of the raw body with the Meta App Secret.
+ * Secrets come from each Meta account (Settings) and WHATSAPP_APP_SECRET
+ * (comma separated). With none configured, signatures are not checked.
+ */
+async function hasValidSignature(req, metaId = null) {
+  const secrets = await appSecrets(metaId);
+  if (secrets.length === 0) {
     if (!warnedNoSecret) {
       warnedNoSecret = true;
-      console.warn('[webhook] WHATSAPP_APP_SECRET is not set - webhook signatures are NOT verified');
+      console.warn('[webhook] no Meta app secret is configured - webhook signatures are NOT verified');
     }
     return true;
   }
   const header = req.get('x-hub-signature-256') || '';
   if (!req.rawBody || !header.startsWith('sha256=')) return false;
 
-  const expected = Buffer.from(
-    `sha256=${crypto.createHmac('sha256', env.whatsapp.appSecret).update(req.rawBody).digest('hex')}`
-  );
   const received = Buffer.from(header);
-  return expected.length === received.length && crypto.timingSafeEqual(expected, received);
+  return secrets.some((secret) => {
+    const expected = Buffer.from(`sha256=${crypto.createHmac('sha256', secret).update(req.rawBody).digest('hex')}`);
+    return expected.length === received.length && crypto.timingSafeEqual(expected, received);
+  });
 }
 
 /* ----------------------------------------------------------------- inbound */
@@ -91,7 +129,7 @@ function describeInbound(msg) {
   }
 }
 
-async function recordInbound(adminId, msg, profileName) {
+async function recordInbound(scope, msg, profileName) {
   const waId = normalizeRecipient(msg.from) || String(msg.from);
   const receivedAt = msg.timestamp ? new Date(Number(msg.timestamp) * 1000) : new Date();
   const info = describeInbound(msg);
@@ -99,7 +137,7 @@ async function recordInbound(adminId, msg, profileName) {
   let message;
   try {
     message = await WhatsAppMessage.create({
-      admin: adminId,
+      ...own(scope),
       direction: 'in',
       source: 'webhook',
       from: waId,
@@ -119,7 +157,7 @@ async function recordInbound(adminId, msg, profileName) {
 
   const upsert = () =>
     Conversation.findOneAndUpdate(
-      { admin: adminId, waId },
+      { ...own(scope), waId },
       {
         $setOnInsert: { name: profileName || '' },
         $set: lastMessageFields(message),
@@ -143,21 +181,21 @@ async function recordInbound(adminId, msg, profileName) {
   }
   await WhatsAppMessage.updateOne({ _id: message._id }, { $set: { conversation: conversation._id } });
 
-  publish(adminId, 'message', {
+  publish(scope, 'message', {
     conversation: toConversationDTO(conversation),
     message: toMessageDTO(message),
   });
 
   // Chatbot flows reply in the background; messages from one customer stay in order.
-  runFlows({ adminId, waId, msg, profileName: profileName || conversation.name });
+  runFlows({ scope, waId, msg, profileName: profileName || conversation.name });
 }
 
 /* ---------------------------------------------------------------- statuses */
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function recordStatus(adminId, s) {
-  const find = () => WhatsAppMessage.findOne({ admin: adminId, waMessageId: s.id, direction: { $ne: 'in' } });
+async function recordStatus(scope, s) {
+  const find = () => WhatsAppMessage.findOne({ admin: scope.admin, waMessageId: s.id, direction: { $ne: 'in' } });
   let message = await find();
   if (!message) {
     // A receipt can beat the send call that stores the wamid. Look once more.
@@ -191,11 +229,11 @@ async function recordStatus(adminId, s) {
 
   await message.save();
   await Conversation.updateOne(
-    { admin: adminId, 'lastMessage.id': message._id },
+    { ...own(scope), 'lastMessage.id': message._id },
     { $set: { 'lastMessage.status': message.status } }
   );
 
-  publish(adminId, 'status', {
+  publish(scope, 'status', {
     id: String(message._id),
     status: message.status,
     error: toMessageDTO(message).error,
@@ -205,8 +243,34 @@ async function recordStatus(adminId, s) {
 /* ------------------------------------------------------------------- entry */
 
 /**
- * Processes one webhook POST body. A phone number id is normally owned by one
- * admin, but if several admins saved the same number each gets the event.
+ * An event for a number we don't know yet, on a Messaging Account we do
+ * (entry.id is the WABA id): add the number to that Meta account.
+ */
+async function adoptNewNumber(wabaId, metadata = {}) {
+  if (!wabaId || !metadata.phone_number_id) return [];
+  const metas = await MetaAccount.find({ wabaId: String(wabaId) }).select('admin').lean();
+  const created = [];
+  for (const meta of metas) {
+    try {
+      const doc = await WhatsAppAccount.create({
+        admin: meta.admin,
+        metaAccount: meta._id,
+        phoneNumberId: String(metadata.phone_number_id),
+        displayNumber: metadata.display_phone_number ? `+${String(metadata.display_phone_number).replace(/^\+/, '')}` : '',
+        isDefault: !(await WhatsAppAccount.exists({ admin: meta.admin, metaAccount: meta._id })),
+      });
+      created.push({ _id: doc._id, admin: doc.admin, metaAccount: doc.metaAccount });
+      console.log(`[webhook] added number ${metadata.phone_number_id} to Meta account ${meta._id}`);
+    } catch (error) {
+      if (error.code !== 11000) console.warn('[webhook] could not add new number:', error.message);
+    }
+  }
+  return created;
+}
+
+/**
+ * Processes one webhook POST body. Events are routed to the WhatsApp account
+ * that owns the phone number id in the payload.
  */
 async function processPayload(body) {
   if (body?.object !== 'whatsapp_business_account') return;
@@ -218,26 +282,32 @@ async function processPayload(body) {
       const phoneNumberId = value.metadata?.phone_number_id;
       if (!phoneNumberId) continue;
 
-      const owners = await AdminSettings.find({ whatsappPhoneNumberId: String(phoneNumberId) }).select('admin').lean();
-      if (owners.length === 0) {
-        console.warn(`[webhook] no admin has phone number id ${phoneNumberId}; event ignored`);
+      // Each number belongs to one WhatsApp account (and so one admin).
+      let accounts = await WhatsAppAccount.find({ phoneNumberId: String(phoneNumberId) }).select('admin metaAccount').lean();
+      if (accounts.length === 0) accounts = await adoptNewNumber(entry.id, value.metadata);
+      if (accounts.length === 0) {
+        console.warn(`[webhook] no WhatsApp account has phone number id ${phoneNumberId}; event ignored`);
         continue;
       }
       // Webhook health for the dashboard header and Settings.
-      await AdminSettings.updateMany({ whatsappPhoneNumberId: String(phoneNumberId) }, { $set: { lastWebhookAt: new Date() } }).catch(() => {});
+      const now = new Date();
+      await WhatsAppAccount.updateMany({ phoneNumberId: String(phoneNumberId) }, { $set: { lastWebhookAt: now } }).catch(() => {});
+      const metaIds = accounts.map((a) => a.metaAccount).filter(Boolean);
+      if (metaIds.length) await MetaAccount.updateMany({ _id: { $in: metaIds } }, { $set: { lastWebhookAt: now } }).catch(() => {});
 
       const names = new Map((value.contacts || []).map((c) => [c.wa_id, c.profile?.name || '']));
-      for (const { admin } of owners) {
+      for (const account of accounts) {
+        const scope = makeScope(account.admin, account._id);
         for (const msg of value.messages || []) {
           try {
-            await recordInbound(admin, msg, names.get(msg.from));
+            await recordInbound(scope, msg, names.get(msg.from));
           } catch (error) {
             console.error('[webhook] failed to store inbound message', msg?.id, error.message);
           }
         }
         for (const status of value.statuses || []) {
           try {
-            await recordStatus(admin, status);
+            await recordStatus(scope, status);
           } catch (error) {
             console.error('[webhook] failed to apply status', status?.id, error.message);
           }

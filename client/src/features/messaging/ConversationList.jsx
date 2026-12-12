@@ -1,9 +1,11 @@
-import { Inbox, MessageSquarePlus } from 'lucide-react';
+import { Inbox, MessageSquarePlus, Phone } from 'lucide-react';
 import { Avatar, Button, EmptyState, Skeleton } from '@/components/ui';
 import { DeliveryTicks } from '@/components/common/DeliveryTicks';
 import { ErrorState } from '@/components/common/ErrorState';
 import { SearchInput } from '@/components/common/SearchInput';
 import { cn } from '@/utils/cn';
+import { useAccounts } from '@/hooks/useAccounts';
+import { PURPOSES } from '@/services/accountService';
 import { formatRelative } from '@/utils/format';
 
 const LIVE = {
@@ -78,6 +80,7 @@ export function ConversationList({
   onNewChat,
 }) {
   const unreadChats = (items ?? []).filter((c) => c.unread > 0).length;
+  const { activeMeta, activeNumber } = useAccounts();
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -90,6 +93,15 @@ export function ConversationList({
             <Button size="sm" variant="ghost" iconOnly icon={MessageSquarePlus} aria-label="New chat" onClick={onNewChat} />
           </span>
         </div>
+        {activeNumber && (
+          <p className="flex items-center gap-1.5 rounded-control bg-raised px-2.5 py-1.5 text-xs text-ink-2" title="Change the number in the top bar">
+            <span aria-hidden="true" className={cn('size-1.5 shrink-0 rounded-full', (PURPOSES[activeNumber.purpose] ?? PURPOSES.general).dot)} />
+            <Phone aria-hidden="true" className="size-3 shrink-0 text-ink-3" />
+            <span className="font-mono text-ink tabular">{activeNumber.displayNumber}</span>
+            {activeNumber.name && <span className="truncate">· {activeNumber.name}</span>}
+            <span className="ml-auto truncate text-ink-3">{activeMeta?.name}</span>
+          </p>
+        )}
         <SearchInput
           label="Search conversations"
           placeholder="Name or number"

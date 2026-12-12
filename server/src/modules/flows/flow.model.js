@@ -30,6 +30,8 @@ const edgeSchema = new mongoose.Schema(
 const flowSchema = new mongoose.Schema(
   {
     admin: { type: mongoose.Schema.Types.ObjectId, ref: 'Admin', required: true, index: true },
+    // The WhatsApp account (number) this belongs to. See accounts/account.model.js.
+    account: { type: mongoose.Schema.Types.ObjectId, ref: 'WhatsAppAccount', default: null },
     name: { type: String, required: true, trim: true, maxlength: 120 },
     description: { type: String, default: '', trim: true, maxlength: 500 },
     status: { type: String, enum: STATUSES, default: 'draft' },
@@ -64,7 +66,7 @@ const flowSchema = new mongoose.Schema(
   { timestamps: true, minimize: false }
 );
 
-flowSchema.index({ admin: 1, status: 1 });
+flowSchema.index({ admin: 1, account: 1, status: 1 });
 
 module.exports = mongoose.model('Flow', flowSchema);
 module.exports.STATUSES = STATUSES;

@@ -1,7 +1,7 @@
 const mongoose = require('mongoose');
 
 /**
- * One chat per (admin, customer number). The messages themselves live in
+ * One chat per (admin, WhatsApp account, customer number). The messages themselves live in
  * WhatsAppMessage; this row is the inbox entry: who, last message, unread count
  * and when the 24-hour customer service window closes.
  */
@@ -12,6 +12,8 @@ const conversationSchema = new mongoose.Schema(
       ref: 'Admin',
       required: true,
     },
+    // The WhatsApp account (number) this belongs to. See accounts/account.model.js.
+    account: { type: mongoose.Schema.Types.ObjectId, ref: 'WhatsAppAccount', default: null },
     // Customer's WhatsApp number: digits only, with country code.
     waId: { type: String, required: true },
     // WhatsApp profile name (from the webhook) or the name typed when starting a chat.
@@ -39,8 +41,9 @@ const conversationSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-conversationSchema.index({ admin: 1, waId: 1 }, { unique: true });
-conversationSchema.index({ admin: 1, lastMessageAt: -1 });
+// One chat per customer per WhatsApp account (the same customer can write to two numbers).
+conversationSchema.index({ admin: 1, account: 1, waId: 1 }, { unique: true });
+conversationSchema.index({ admin: 1, account: 1, lastMessageAt: -1 });
 
 const Conversation = mongoose.model('Conversation', conversationSchema);
 

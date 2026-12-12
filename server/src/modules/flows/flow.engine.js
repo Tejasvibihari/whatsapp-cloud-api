@@ -6,6 +6,7 @@ const { isCompanyDbReady } = require('../company/company.models');
 const { publish } = require('../../realtime/inboxEvents');
 const { toConversationDTO } = require('../conversations/conversation.presenter');
 const { createSender } = require('./flow.sender');
+const { own, scopeKey } = require('../accounts/scope');
 const { NODE_TYPES, interpolate, resolveValue, displayValue, getPath, localize } = require('./flow.nodes');
 
 /**
@@ -162,14 +163,14 @@ function plainValue(v) {
 /* -------------------------------------------------------------- the engine */
 
 class Run {
-  constructor({ adminId, waId, profileName, flow, session }) {
-    this.adminId = adminId;
+  constructor({ scope, waId, profileName, flow, session }) {
+    this.scope = scope;
     this.waId = waId;
     this.profileName = profileName;
     this.flow = flow;
     this.graph = graphOf(flow);
     this.session = session;
-    this.send = createSender({ adminId, waId });
+    this.send = createSender({ scope, waId });
   }
 
   get vars() {
@@ -495,12 +496,12 @@ const PROMPTS = {
     if (d.text) await run.send.text(run.t(d.text));
     const hours = Math.min(Math.max(Number(node.data?.pauseHours) || 24, 1), 168);
     const conversation = await Conversation.findOneAndUpdate(
-      { admin: run.adminId, waId: run.waId },
+      { ...own(run.scope), waId: run.waId },
       { $set: { botPausedUntil: new Date(Date.now() + hours * 3600000), handoff: { team: node.data?.team || 'Support', flowName: run.flow.name, at: new Date() } } },
       { returnDocument: 'after' }
     );
     if (conversation) {
-      publish(run.adminId, 'handoff', { conversation: toConversationDTO(conversation) });
+      publish(run.scope, 'handoff', { conversation: toConversationDTO(conversation) });
     }
     return { end: 'handoff' };
   },
@@ -699,16 +700,16 @@ const ANSWERS = {
 
 /* -------------------------------------------------------------- entry */
 
-async function handle({ adminId, waId, msg, profileName }) {
+async function handle({ scope, waId, msg, profileName }) {
   if (['reaction', 'system', 'unsupported', 'order'].includes(msg?.type)) return;
 
-  const conversation = await Conversation.findOne({ admin: adminId, waId }).select('botPausedUntil').lean();
+  const conversation = await Conversation.findOne({ ...own(scope), waId }).select('botPausedUntil').lean();
   if (conversation?.botPausedUntil && conversation.botPausedUntil.getTime() > Date.now()) return;
 
   const input = readInput(msg);
-  const flows = await Flow.find({ admin: adminId, status: 'active' }).sort({ updatedAt: -1 }).lean();
+  const flows = await Flow.find({ ...own(scope), status: 'active' }).sort({ updatedAt: -1 }).lean();
 
-  let session = await FlowSession.findOne({ admin: adminId, waId, status: 'active' }).sort({ _id: -1 });
+  let session = await FlowSession.findOne({ ...own(scope), waId, status: 'active' }).sort({ _id: -1 });
   if (session && session.expiresAt.getTime() < Date.now()) {
     session.status = 'ended';
     session.endReason = 'expired';
@@ -730,7 +731,7 @@ async function handle({ adminId, waId, msg, profileName }) {
       await session.save();
       return;
     }
-    const run = new Run({ adminId, waId, profileName, flow, session });
+    const run = new Run({ scope, waId, profileName, flow, session });
     await run.resume(input);
     return;
   }
@@ -748,7 +749,7 @@ async function handle({ adminId, waId, msg, profileName }) {
 
   const minutes = triggered.settings?.sessionTimeoutMinutes || 30;
   const fresh = await FlowSession.create({
-    admin: adminId,
+    ...own(scope),
     flow: triggered._id,
     waId,
     language: triggered.languages?.[0] || 'en',
@@ -761,13 +762,13 @@ async function handle({ adminId, waId, msg, profileName }) {
   });
   await Flow.updateOne({ _id: triggered._id }, { $inc: { 'stats.runs': 1 }, $set: { 'stats.lastRunAt': new Date() } });
 
-  const run = new Run({ adminId, waId, profileName, flow: triggered, session: fresh });
+  const run = new Run({ scope, waId, profileName, flow: triggered, session: fresh });
   await run.runFrom(graph.start.id);
 }
 
 /** Called by the webhook for every stored inbound message. Never throws. */
 function handleInbound(args) {
-  return withLock(`${args.adminId}:${args.waId}`, () => handle(args)).catch((error) => {
+  return withLock(`${scopeKey(args.scope)}:${args.waId}`, () => handle(args)).catch((error) => {
     console.error('[flows] inbound handling failed:', error.message);
   });
 }

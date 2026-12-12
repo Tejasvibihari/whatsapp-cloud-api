@@ -35,15 +35,15 @@ function getWhatsAppQueue() {
  * access token is read from the database when the job runs, so neither is
  * ever written to Redis.
  *
- * @param {{ logId: string, adminId: string }[]} items
+ * @param {{ logId: string, adminId: string, accountId: string }[]} items
  */
 async function enqueueSendJobs(items) {
   if (items.length === 0) return [];
 
   const adding = getWhatsAppQueue().addBulk(
-    items.map(({ logId, adminId }) => ({
+    items.map(({ logId, adminId, accountId }) => ({
       name: SEND_JOB,
-      data: { logId: String(logId), adminId: String(adminId) },
+      data: { logId: String(logId), adminId: String(adminId), accountId: accountId ? String(accountId) : null },
       opts: { jobId: `wa-${logId}` },
     }))
   );

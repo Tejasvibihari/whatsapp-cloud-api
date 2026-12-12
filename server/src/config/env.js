@@ -44,7 +44,11 @@ const env = {
     webhookVerifyToken: process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN || '',
     // Meta App Secret. When set, every webhook POST must carry a valid
     // X-Hub-Signature-256 header. Strongly recommended in production.
+    // Numbers from different Meta apps: list every app secret, comma separated.
     appSecret: process.env.WHATSAPP_APP_SECRET || '',
+    // Meta App ID, used to upload template header images/videos/PDFs. Optional:
+    // when empty it is looked up from the access token.
+    appId: process.env.WHATSAPP_APP_ID || process.env.META_APP_ID || '',
   },
 
   queue: {

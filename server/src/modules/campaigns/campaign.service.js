@@ -7,6 +7,8 @@ const companyService = require('../company/company.service');
 const templateService = require('../templates/template.service');
 const leadService = require('../leads/lead.service');
 const Campaign = require('./campaign.model');
+const { makeScope, own, ownMeta, withNumber } = require('../accounts/scope');
+const WhatsAppAccount = require('../accounts/account.model');
 
 const DAY_MS = 24 * 3600 * 1000;
 const MIN_SCHEDULE_LEAD_MS = 60 * 1000;
@@ -16,9 +18,9 @@ function assertObjectId(id) {
   if (!mongoose.isValidObjectId(id)) throw new ApiError(404, 'Campaign not found');
 }
 
-async function findOwned(adminId, id) {
+async function findOwned(scope, id) {
   assertObjectId(id);
-  const campaign = await Campaign.findOne({ _id: id, admin: adminId });
+  const campaign = await Campaign.findOne({ _id: id, ...ownMeta(scope) });
   if (!campaign) throw new ApiError(404, 'Campaign not found');
   return campaign;
 }
@@ -47,15 +49,16 @@ function toCampaignDTO(c, stats) {
     failureReason: c.failureReason,
     createdBy: c.createdBy,
     createdAt: c.createdAt,
+    fromAccountId: c.account ? String(c.account) : null,
   };
 }
 
 /** Delivery counts per batch, from the message rows. */
-async function statsFor(adminId, batchIds) {
+async function statsFor(scope, batchIds) {
   const ids = batchIds.filter(Boolean);
   if (ids.length === 0) return new Map();
   const rows = await WhatsAppMessage.aggregate([
-    { $match: { admin: new mongoose.Types.ObjectId(String(adminId)), batchId: { $in: ids } } },
+    { $match: { ...ownMeta(scope), batchId: { $in: ids } } },
     { $group: { _id: { batch: '$batchId', status: '$status' }, count: { $sum: 1 } } },
   ]);
   const raw = new Map();
@@ -81,26 +84,26 @@ async function statsFor(adminId, batchIds) {
 
 /* ---------------------------------------------------------------- audience */
 
-function contactsQuery(adminId, days) {
-  const q = { admin: adminId };
+function contactsQuery(scope, days) {
+  const q = { ...own(scope) };
   const n = Number(days);
   if (Number.isFinite(n) && n > 0) q.lastInboundAt = { $gte: new Date(Date.now() - n * DAY_MS) };
   return q;
 }
 
 /** How many inbox contacts each "messaged within" option reaches. */
-async function contactAudiences(adminId) {
+async function contactAudiences(scope) {
   const [all, d30, d7, d1] = await Promise.all([
-    Conversation.countDocuments(contactsQuery(adminId)),
-    Conversation.countDocuments(contactsQuery(adminId, 30)),
-    Conversation.countDocuments(contactsQuery(adminId, 7)),
-    Conversation.countDocuments(contactsQuery(adminId, 1)),
+    Conversation.countDocuments(contactsQuery(scope)),
+    Conversation.countDocuments(contactsQuery(scope, 30)),
+    Conversation.countDocuments(contactsQuery(scope, 7)),
+    Conversation.countDocuments(contactsQuery(scope, 1)),
   ]);
   return { all, days30: d30, days7: d7, days1: d1 };
 }
 
 /** Everyone the campaign should reach right now: [{ waId, name }] (may repeat a number across sources). */
-async function resolveAudience(adminId, audience) {
+async function resolveAudience(scope, audience) {
   const sel = audience.selection || {};
   const recipients = [];
   let skipped = 0;
@@ -115,11 +118,11 @@ async function resolveAudience(adminId, audience) {
     skipped += r.skipped;
   }
   if (sel.leads) {
-    const r = await leadService.resolveRecipients(adminId, sel.leads);
+    const r = await leadService.resolveRecipients(scope.admin, sel.leads);
     recipients.push(...r.recipients);
   }
   if (sel.contacts) {
-    const rows = await Conversation.find(contactsQuery(adminId, sel.contacts.days)).select('waId name').lean();
+    const rows = await Conversation.find(contactsQuery(scope, sel.contacts.days)).select('waId name').lean();
     recipients.push(...rows.map((r) => ({ waId: r.waId, name: r.name || '' })));
   }
   return { recipients, skipped };
@@ -196,12 +199,13 @@ function paramsFor(variables, recipient) {
  * already marked "sending". Never throws: problems end up on the campaign.
  */
 async function launch(campaign) {
-  const adminId = campaign.admin;
+  // Broadcasts always go out from the account they were created on.
+  const scope = makeScope(campaign.admin, campaign.account);
   try {
     // The template may have been paused or edited on Meta since the campaign was made.
-    await templateService.findSendable(adminId, campaign.template.name, campaign.template.language);
+    await templateService.findSendable(scope, campaign.template.name, campaign.template.language);
 
-    const { recipients, skipped } = await resolveAudience(adminId, campaign.audience);
+    const { recipients, skipped } = await resolveAudience(scope, campaign.audience);
     const unique = [...new Map(recipients.map((r) => [r.waId, r])).values()];
     campaign.skipped = skipped;
     if (unique.length === 0) {
@@ -229,7 +233,7 @@ async function launch(campaign) {
           : r.waId
       );
       try {
-        const result = await enqueueBulk(adminId, chunk, spec, { source: 'broadcast', batchId: campaign.batchId });
+        const result = await enqueueBulk(scope, chunk, spec, { source: 'broadcast', batchId: campaign.batchId });
         queued += result.queued;
         rejected += result.rejected.length;
       } catch (error) {
@@ -257,9 +261,10 @@ async function launch(campaign) {
 
 /* ---------------------------------------------------------------- service */
 
-async function listCampaigns(adminId) {
-  const rows = await Campaign.find({ admin: adminId }).sort({ createdAt: -1 }).limit(500).lean();
-  const stats = await statsFor(adminId, rows.map((c) => c.batchId));
+async function listCampaigns(scope) {
+  // Every broadcast of the selected Meta account, whichever of its numbers sent it.
+  const rows = await Campaign.find({ ...ownMeta(scope) }).sort({ createdAt: -1 }).limit(500).lean();
+  const stats = await statsFor(scope, rows.map((c) => c.batchId));
 
   // A sending campaign is complete once nothing is left in the queue.
   const done = rows.filter((c) => c.status === 'sending' && c.batchId && stats.get(c.batchId) && stats.get(c.batchId).queued === 0);
@@ -271,11 +276,11 @@ async function listCampaigns(adminId) {
   return rows.map((c) => toCampaignDTO(c, stats.get(c.batchId)));
 }
 
-async function getCampaign(adminId, id) {
-  const c = await findOwned(adminId, id);
-  const stats = await statsFor(adminId, [c.batchId]);
+async function getCampaign(scope, id) {
+  const c = await findOwned(scope, id);
+  const stats = await statsFor(scope, [c.batchId]);
   const failedSamples = c.batchId
-    ? await WhatsAppMessage.find({ admin: adminId, batchId: c.batchId, status: 'failed' }).select('to error').limit(20).lean()
+    ? await WhatsAppMessage.find({ admin: scope.admin, account: c.account, batchId: c.batchId, status: 'failed' }).select('to error').limit(20).lean()
     : [];
   return {
     ...toCampaignDTO(c.toObject(), stats.get(c.batchId)),
@@ -283,13 +288,19 @@ async function getCampaign(adminId, id) {
   };
 }
 
-async function createCampaign(adminId, body, user) {
+async function createCampaign(selected, body, user) {
+  if (!selected.account) throw new ApiError(400, 'Connect a Meta account in Settings before creating broadcasts.');
+  // "Send from": any number of the selected Meta account (default: the selected number).
+  const scope = withNumber(selected, body?.fromAccountId);
+  if (!scope) throw new ApiError(400, 'Choose a number of the selected Meta account to send from.');
+  const from = await WhatsAppAccount.findOne({ _id: scope.account, admin: scope.admin }).select('onMeta displayNumber').lean();
+  if (from && from.onMeta === false) throw new ApiError(400, `${from.displayNumber || 'This number'} is no longer on the Meta account. Choose another number.`);
   const name = String(body?.name || '').trim().slice(0, 120);
   if (!name) throw new ApiError(400, 'Give the campaign a name.');
 
   const [tplName, tplLang] = String(body?.templateId || '').split(':');
   if (!tplName || !tplLang) throw new ApiError(400, 'Choose a template.');
-  const template = await templateService.findSendable(adminId, tplName, tplLang);
+  const template = await templateService.findSendable(scope, tplName, tplLang);
   const variables = normalizeVariables(body.variables, template.variableCount);
   const audience = normalizeAudience(body.audience);
 
@@ -300,12 +311,12 @@ async function createCampaign(adminId, body, user) {
     if (scheduledAt.getTime() < Date.now() + MIN_SCHEDULE_LEAD_MS) throw new ApiError(400, 'Pick a time in the future.');
   }
 
-  const { recipients } = await resolveAudience(adminId, audience);
+  const { recipients } = await resolveAudience(scope, audience);
   const count = new Set(recipients.map((r) => r.waId)).size;
   if (count === 0) throw new ApiError(400, 'No one in this audience has a valid WhatsApp number.');
 
   const campaign = await Campaign.create({
-    admin: adminId,
+    ...own(scope),
     name,
     template: {
       name: template.name,
@@ -326,14 +337,14 @@ async function createCampaign(adminId, body, user) {
   });
 
   if (body.sendNow) await launch(campaign);
-  return getCampaign(adminId, campaign._id);
+  return getCampaign(scope, campaign._id);
 }
 
 /** Scheduled -> back to draft. */
-async function cancelCampaign(adminId, id) {
+async function cancelCampaign(scope, id) {
   assertObjectId(id);
   const c = await Campaign.findOneAndUpdate(
-    { _id: id, admin: adminId, status: 'scheduled' },
+    { _id: id, ...ownMeta(scope), status: 'scheduled' },
     { $set: { status: 'draft', scheduledAt: null } },
     { returnDocument: 'after' }
   );
@@ -342,20 +353,20 @@ async function cancelCampaign(adminId, id) {
 }
 
 /** Sends a draft (a cancelled schedule) now. */
-async function sendDraft(adminId, id) {
+async function sendDraft(scope, id) {
   assertObjectId(id);
   const c = await Campaign.findOneAndUpdate(
-    { _id: id, admin: adminId, status: 'draft' },
+    { _id: id, ...ownMeta(scope), status: 'draft' },
     { $set: { status: 'sending', startedAt: new Date(), failureReason: null } },
     { returnDocument: 'after' }
   );
   if (!c) throw new ApiError(409, 'Only drafts can be sent from here.');
   await launch(c);
-  return getCampaign(adminId, c._id);
+  return getCampaign(scope, c._id);
 }
 
-async function deleteCampaign(adminId, id) {
-  const c = await findOwned(adminId, id);
+async function deleteCampaign(scope, id) {
+  const c = await findOwned(scope, id);
   if (c.status === 'sending') throw new ApiError(409, 'A campaign can’t be deleted while it is sending.');
   await c.deleteOne();
   return { id: String(c._id) };

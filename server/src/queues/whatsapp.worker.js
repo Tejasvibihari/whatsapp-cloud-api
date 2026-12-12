@@ -2,7 +2,8 @@ const { Worker, UnrecoverableError } = require('bullmq');
 const env = require('../config/env');
 const { WhatsAppApiError } = require('../integrations/whatsapp');
 const WhatsAppMessage = require('../modules/whatsapp/whatsappMessage.model');
-const { getClientForAdmin } = require('../modules/whatsapp/whatsapp.credentials');
+const { getClient } = require('../modules/whatsapp/whatsapp.credentials');
+const { makeScope } = require('../modules/accounts/scope');
 const { WHATSAPP_QUEUE_NAME } = require('./whatsapp.queue');
 const { createWorkerConnection } = require('./redis');
 
@@ -38,7 +39,8 @@ async function processSendJob(job, activeWorker) {
 
   let client;
   try {
-    client = await getClientForAdmin(job.data.adminId);
+    // The account is stored on the message; old jobs (before multi-account) fall back to it too.
+    client = await getClient(makeScope(log.admin, log.account || job.data.accountId));
   } catch (error) {
     // Credentials missing/removed: retrying will not help.
     await markFailed(log, { message: error.message, retryable: false }, attemptNumber);

@@ -1,6 +1,16 @@
 import axios from 'axios';
 import { sessionStore } from '@/services/authService';
 
+// Selected Meta account + number (see accountService). Read here directly to
+// avoid an import cycle: accountService imports this client.
+const readKey = (key) => {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+};
+
 /**
  * HTTP client for the backend API.
  */
@@ -18,6 +28,11 @@ axiosClient.interceptors.request.use(
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
     }
+    // Which Meta account and phone number the request is about.
+    const meta = readKey('relay.meta');
+    const account = readKey('relay.account');
+    if (meta && !config.headers['X-Meta-Account-Id']) config.headers['X-Meta-Account-Id'] = meta;
+    if (account && !config.headers['X-Account-Id']) config.headers['X-Account-Id'] = account;
     return config;
   },
   (error) => Promise.reject(error)

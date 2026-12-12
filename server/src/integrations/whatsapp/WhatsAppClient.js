@@ -43,20 +43,26 @@ class WhatsAppClient {
     return { phoneNumberId: this.phoneNumberId, apiVersion: this.apiVersion };
   }
 
-  async #request(method, path, body) {
-    const url = `${this.baseUrl}/${this.apiVersion}/${path}`;
+  #url(path) {
+    return `${this.baseUrl}/${this.apiVersion}/${path}`;
+  }
 
+  #request(method, path, body) {
+    return this.#call(this.#url(path), {
+      method,
+      headers: {
+        Authorization: `Bearer ${this.#accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  }
+
+  /** fetch + JSON parse + Graph error mapping. */
+  async #call(url, init, timeoutMs = this.timeoutMs) {
     let response;
     try {
-      response = await this.fetch(url, {
-        method,
-        headers: {
-          Authorization: `Bearer ${this.#accessToken}`,
-          'Content-Type': 'application/json',
-        },
-        body: body === undefined ? undefined : JSON.stringify(body),
-        signal: AbortSignal.timeout(this.timeoutMs),
-      });
+      response = await this.fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
     } catch (error) {
       const timedOut = error?.name === 'TimeoutError' || error?.name === 'AbortError';
       throw new WhatsAppApiError(
@@ -143,6 +149,67 @@ class WhatsAppClient {
       data = await get(base);
     }
     return data?.data ?? [];
+  }
+
+  /** Creates a new message template on the WhatsApp Business Account (submits to Meta for review). */
+  async createTemplate(wabaId, payload) {
+    return this.#request(
+      'POST',
+      `${encodeURIComponent(wabaId)}/message_templates`,
+      payload
+    );
+  }
+
+  /**
+   * Uploads a file to this phone number's media store (kept by Meta for 30 days).
+   * Resolves to { id } - use it as `mediaId` in an image / video / audio / document message.
+   */
+  async uploadMedia({ buffer, mimeType, filename = 'file' }) {
+    const form = new FormData();
+    form.append('messaging_product', 'whatsapp');
+    form.append('type', mimeType);
+    form.append('file', new Blob([buffer], { type: mimeType }), filename);
+
+    const data = await this.#call(
+      this.#url(`${this.phoneNumberId}/media`),
+      { method: 'POST', headers: { Authorization: `Bearer ${this.#accessToken}` }, body: form },
+      Math.max(this.timeoutMs, 120000)
+    );
+    if (!data?.id) throw new WhatsAppApiError('WhatsApp did not return a media id for the upload', { status: 502 });
+    return { id: String(data.id) };
+  }
+
+  /** The Meta app that issued this access token. */
+  async getAppId() {
+    const data = await this.#request('GET', 'app?fields=id');
+    return data?.id ? String(data.id) : null;
+  }
+
+  /**
+   * Uploads a template header sample with the Resumable Upload API and
+   * resolves to the handle Meta expects in `example.header_handle`.
+   * Needs the app id: pass it, or it is looked up from the token.
+   */
+  async uploadTemplateMedia({ buffer, mimeType, filename = 'file', appId }) {
+    const app = appId || (await this.getAppId());
+    if (!app) throw new WhatsAppApiError('Could not find the Meta app for this access token', { status: 400 });
+
+    const query = new URLSearchParams({ file_name: filename, file_length: String(buffer.length), file_type: mimeType });
+    const session = await this.#request('POST', `${encodeURIComponent(app)}/uploads?${query}`);
+    if (!session?.id) throw new WhatsAppApiError('Meta did not start an upload session', { status: 502 });
+
+    // The session id looks like "upload:XXXX?sig=YYYY" and is used as-is in the path.
+    const data = await this.#call(
+      this.#url(session.id),
+      {
+        method: 'POST',
+        headers: { Authorization: `OAuth ${this.#accessToken}`, file_offset: '0' },
+        body: buffer,
+      },
+      Math.max(this.timeoutMs, 120000)
+    );
+    if (!data?.h) throw new WhatsAppApiError('Meta did not return a file handle for the upload', { status: 502 });
+    return data.h;
   }
 
   /**

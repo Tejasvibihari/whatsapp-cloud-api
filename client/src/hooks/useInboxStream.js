@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import axiosClient from '@/api/axiosClient';
 import { ENDPOINTS } from '@/api/endpoints';
 import { sessionStore } from '@/services/authService';
+import { accountStore, metaStore } from '@/services/accountService';
 
 const MAX_BACKOFF_MS = 30000;
 
@@ -60,7 +61,12 @@ export function useInboxStream(onEvent) {
       controller = new AbortController();
       try {
         const res = await fetch(url, {
-          headers: { Accept: 'text/event-stream', Authorization: `Bearer ${sessionStore.token()}` },
+          headers: {
+            Accept: 'text/event-stream',
+            Authorization: `Bearer ${sessionStore.token()}`,
+            ...(metaStore.get() && { 'X-Meta-Account-Id': metaStore.get() }),
+            ...(accountStore.get() && { 'X-Account-Id': accountStore.get() }),
+          },
           cache: 'no-store',
           signal: controller.signal,
         });

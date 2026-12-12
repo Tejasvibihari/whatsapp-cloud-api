@@ -9,6 +9,8 @@ const END_REASONS = ['completed', 'expired', 'handoff', 'restarted', 'failed', '
 const flowSessionSchema = new mongoose.Schema(
   {
     admin: { type: mongoose.Schema.Types.ObjectId, ref: 'Admin', required: true },
+    // The WhatsApp account (number) this belongs to. See accounts/account.model.js.
+    account: { type: mongoose.Schema.Types.ObjectId, ref: 'WhatsAppAccount', default: null },
     flow: { type: mongoose.Schema.Types.ObjectId, ref: 'Flow', required: true },
     waId: { type: String, required: true },
     status: { type: String, enum: ['active', 'ended'], default: 'active' },
@@ -34,7 +36,7 @@ const flowSessionSchema = new mongoose.Schema(
   { timestamps: true, minimize: false }
 );
 
-flowSessionSchema.index({ admin: 1, waId: 1, status: 1 });
+flowSessionSchema.index({ admin: 1, account: 1, waId: 1, status: 1 });
 flowSessionSchema.index({ flow: 1, createdAt: -1 });
 // Keep finished sessions for 90 days.
 flowSessionSchema.index({ endedAt: 1 }, { expireAfterSeconds: 90 * 24 * 3600, partialFilterExpression: { status: 'ended' } });

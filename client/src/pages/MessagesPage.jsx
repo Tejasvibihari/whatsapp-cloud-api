@@ -9,6 +9,8 @@ import { fillTemplate } from '@/utils/format';
 import { ConversationList } from '@/features/messaging/ConversationList';
 import { ChatThread } from '@/features/messaging/ChatThread';
 import { NewChatModal } from '@/features/messaging/NewChatModal';
+import { MEDIA_KINDS } from '@/features/messaging/media';
+import { primeMediaUrl } from '@/hooks/useMediaUrl';
 
 const STATUS_RANK = { queued: 0, sent: 1, delivered: 2, read: 3 };
 const isTemp = (id) => id.startsWith('tmp_');
@@ -34,10 +36,14 @@ function upsertMessage(items, message) {
   if (index === -1) return [...items, message];
 
   const existing = items[index];
-  const merged =
+  let merged =
     existing.status !== 'failed' && message.status !== 'failed' && (STATUS_RANK[existing.status] ?? -1) > (STATUS_RANK[message.status] ?? -1)
       ? { ...message, status: existing.status }
       : message;
+  // A file we just sent keeps showing from its local copy (no re-download).
+  if (existing.media?.localUrl && merged.media) {
+    merged = { ...merged, media: { ...merged.media, localUrl: existing.media.localUrl, size: existing.media.size } };
+  }
   const rest = items.filter((m, i) => i === index || !matches(m));
   return rest.map((m, i) => (i === index ? merged : m));
 }
@@ -159,8 +165,13 @@ export default function MessagesPage() {
       });
     }
 
+    const onProgress = (progress) =>
+      patchThread(conversationId, (t) => ({ ...t, items: t.items.map((m) => (m.id === ref ? { ...m, progress } : m)) }));
+
     try {
-      const message = await request(ref);
+      const message = await request(ref, onProgress);
+      // Keep showing the local copy of a file we just sent instead of downloading it again.
+      if (draft.media?.localUrl && message.media?.id) primeMediaUrl(message.media.id, draft.media.localUrl);
       patchThread(conversationId, (t) => ({ ...t, items: upsertMessage(t.items, message) }));
       patchConversations((items) =>
         items.map((c) =>
@@ -184,11 +195,72 @@ export default function MessagesPage() {
     sendOptimistic({ type: 'text', body }, (ref) => conversationService.sendText(id, body, ref));
   };
 
-  const sendTemplate = ({ template, values }) => {
+  /** headerMedia: { type, id, mimeType, filename, localUrl } when the template has an image / video / document header. */
+  const sendTemplate = ({ template, values, headerMedia }) => {
     const id = selectedId;
     const preview = fillTemplate(template.body, values);
-    sendOptimistic({ type: 'template', body: preview, templateName: template.name }, (ref) =>
-      conversationService.sendTemplate(id, { name: template.name, language: template.language, variables: values, preview }, ref),
+    const media = headerMedia
+      ? { id: `local_${headerMedia.id}`, localUrl: headerMedia.localUrl, mimeType: headerMedia.mimeType, filename: headerMedia.filename }
+      : null;
+    sendOptimistic({ type: 'template', body: preview, templateName: template.name, media }, (ref) =>
+      conversationService.sendTemplate(
+        id,
+        {
+          name: template.name,
+          language: template.language,
+          variables: values,
+          preview,
+          headerMedia: headerMedia && { type: headerMedia.type, id: headerMedia.id },
+        },
+        ref,
+      ),
+    );
+  };
+
+  /** Attachments from the preview pane, sent one after another so they arrive in order. */
+  const sendMedia = async (items) => {
+    const id = selectedId;
+    for (const item of items) {
+      const caption = item.kind === 'audio' ? '' : item.caption.trim();
+      const label = item.kind === 'document' ? item.file.name : MEDIA_KINDS[item.kind].label;
+      await sendOptimistic(
+        {
+          type: item.kind,
+          body: caption || label,
+          uploading: true,
+          progress: 0,
+          media: {
+            id: item.key,
+            localUrl: item.url,
+            mimeType: item.file.type,
+            filename: item.kind === 'document' ? item.file.name : null,
+            caption: caption || null,
+            size: item.file.size,
+          },
+        },
+        (ref, onProgress) => conversationService.sendMedia(id, { file: item.file, kind: item.kind, caption }, ref, onProgress),
+      );
+    }
+  };
+
+  const sendLocation = (location) => {
+    const id = selectedId;
+    const place = [location.name, location.address].filter(Boolean).join(', ');
+    sendOptimistic(
+      { type: 'location', body: `Location: ${place ? `${place} ` : ''}(${location.latitude}, ${location.longitude})`, location },
+      (ref) => conversationService.sendLocation(id, location, ref),
+    );
+  };
+
+  const sendContacts = (contacts) => {
+    const id = selectedId;
+    sendOptimistic(
+      {
+        type: 'contacts',
+        body: `Shared contact: ${contacts.map((c) => c.name).join(', ')}`,
+        contacts: contacts.map((c) => ({ name: c.name, phones: [c.phone] })),
+      },
+      (ref) => conversationService.sendContacts(id, contacts, ref),
     );
   };
 
@@ -275,6 +347,9 @@ export default function MessagesPage() {
             onBack={() => setSelectedId(null)}
             onSendText={sendText}
             onSendTemplate={sendTemplate}
+            onSendMedia={sendMedia}
+            onSendLocation={sendLocation}
+            onSendContacts={sendContacts}
             hasMore={open?.hasMore}
             loadingOlder={loadingOlder}
             onLoadOlder={loadOlder}

@@ -3,6 +3,18 @@ import { ENDPOINTS } from '@/api/endpoints';
 
 const BASE = ENDPOINTS.CONVERSATIONS;
 
+/** The server takes files as the raw request body, with the details in the query string. */
+export function rawFileConfig(file, params, onProgress) {
+  return {
+    headers: { 'Content-Type': 'application/octet-stream' },
+    params: { ...params, mime: file.type || 'application/octet-stream', filename: file.name },
+    timeout: 5 * 60 * 1000,
+    ...(onProgress && {
+      onUploadProgress: (e) => e.total && onProgress(Math.round((e.loaded / e.total) * 100)),
+    }),
+  };
+}
+
 /**
  * Admin inbox API (/api/v1/admin/conversations).
  * Live updates come from the event stream, see useInboxStream.
@@ -40,7 +52,8 @@ export const conversationService = {
     return data.data;
   },
 
-  async sendTemplate(id, { name, language, variables, preview }, clientRef) {
+  /** headerMedia: { type: 'image'|'video'|'document', id } from uploadMedia(), for media-header templates. */
+  async sendTemplate(id, { name, language, variables, preview, headerMedia }, clientRef) {
     const { data } = await axiosClient.post(`${BASE}/${id}/messages`, {
       type: 'template',
       name,
@@ -48,7 +61,40 @@ export const conversationService = {
       variables,
       preview,
       clientRef,
+      ...(headerMedia && { headerMedia }),
     });
+    return data.data;
+  },
+
+  /** Photo / video / audio / document. `kind` is the WhatsApp message type. */
+  async sendMedia(id, { file, kind, caption }, clientRef, onProgress) {
+    const { data } = await axiosClient.post(`${BASE}/${id}/media`, file, {
+      ...rawFileConfig(file, { kind, caption: caption || undefined, clientRef }, onProgress),
+    });
+    return data.data;
+  },
+
+  /** Uploads without sending; → { id, kind, mimeType, filename }. */
+  async uploadMedia(file, kind, onProgress) {
+    const { data } = await axiosClient.post(`${BASE}/media`, file, rawFileConfig(file, { kind }, onProgress));
+    return data.data;
+  },
+
+  async sendLocation(id, { latitude, longitude, name, address }, clientRef) {
+    const { data } = await axiosClient.post(`${BASE}/${id}/messages`, {
+      type: 'location',
+      latitude,
+      longitude,
+      ...(name && { name }),
+      ...(address && { address }),
+      clientRef,
+    });
+    return data.data;
+  },
+
+  /** contacts: [{ name, phone }] */
+  async sendContacts(id, contacts, clientRef) {
+    const { data } = await axiosClient.post(`${BASE}/${id}/messages`, { type: 'contacts', contacts, clientRef });
     return data.data;
   },
 

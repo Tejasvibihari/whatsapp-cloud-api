@@ -1,11 +1,13 @@
 const env = require('../../config/env');
 const ApiError = require('../../utils/ApiError');
-const AdminSettings = require('../admin/adminSettings.model');
-const { getClientForAdmin } = require('./whatsapp.credentials');
+const WhatsAppAccount = require('../accounts/account.model');
+const MetaAccount = require('../accounts/metaAccount.model');
+const { clientForMeta, getMeta } = require('./whatsapp.credentials');
 const { toHttpError } = require('./whatsapp.service');
+const { scopeKey } = require('../accounts/scope');
 
 const CACHE_MS = 60 * 1000;
-const cache = new Map(); // adminId -> { at, data }
+const cache = new Map(); // scope key -> { at, data }
 
 const lower = (v) => (v ? String(v).toLowerCase() : null);
 
@@ -34,22 +36,27 @@ function toPhoneDTO(p, defaultId) {
 }
 
 /**
- * Live state of the admin's WhatsApp connection, read from Meta:
- * account, numbers, webhook subscription, plus when our webhook last heard from Meta.
+ * Live state of the selected WhatsApp account, read from Meta:
+ * business account, numbers, webhook subscription, plus when our webhook last heard from Meta.
  * Problems are returned in `issues` instead of thrown, so the page can show them.
  */
-async function getConnection(adminId, { fresh = false } = {}) {
-  const key = String(adminId);
+async function getConnection(scope, { fresh = false } = {}) {
+  const key = scopeKey(scope);
   const hit = cache.get(key);
   if (!fresh && hit && Date.now() - hit.at < CACHE_MS) return hit.data;
 
-  const settings = await AdminSettings.findOne({ admin: adminId }).lean();
+  const settings = scope.account ? await WhatsAppAccount.findOne({ _id: scope.account, admin: scope.admin }) : null;
+  const meta = settings?.metaAccount ? await MetaAccount.findOne({ _id: settings.metaAccount, admin: scope.admin }) : null;
   const base = {
-    configured: Boolean(settings?.whatsappPhoneNumberId && settings?.metaAccessToken),
-    phoneNumberId: settings?.whatsappPhoneNumberId || null,
-    wabaId: settings?.whatsappBusinessAccountId || null,
-    apiVersion: settings?.whatsappGraphApiVersion || env.whatsapp.graphApiVersion,
-    lastWebhookAt: settings?.lastWebhookAt || null,
+    accountId: settings ? String(settings._id) : null,
+    accountName: settings ? settings.name || settings.displayNumber || null : null,
+    metaAccountId: meta ? String(meta._id) : null,
+    metaAccountName: meta?.name || null,
+    configured: Boolean(settings?.phoneNumberId && meta?.accessToken),
+    phoneNumberId: settings?.phoneNumberId || null,
+    wabaId: meta?.wabaId || null,
+    apiVersion: meta?.graphApiVersion || env.whatsapp.graphApiVersion,
+    lastWebhookAt: settings?.lastWebhookAt || meta?.lastWebhookAt || null,
     checkedAt: new Date().toISOString(),
     businessAccount: null,
     phoneNumbers: [],
@@ -58,13 +65,17 @@ async function getConnection(adminId, { fresh = false } = {}) {
     issues: [],
   };
   if (!base.configured) {
-    base.issues.push('Add your Phone Number ID and access token in WhatsApp credentials.');
+    base.issues.push(
+      settings
+        ? `Add the access token of "${meta?.name || 'this Meta account'}" in Settings → WhatsApp accounts.`
+        : 'Connect a Meta account in Settings → WhatsApp accounts.'
+    );
     return base;
   }
 
   let client;
   try {
-    client = await getClientForAdmin(adminId);
+    client = clientForMeta(meta, settings.phoneNumberId);
   } catch (error) {
     base.issues.push(error.message);
     return base;
@@ -76,6 +87,12 @@ async function getConnection(adminId, { fresh = false } = {}) {
   try {
     const info = await client.getPhoneNumberInfo();
     base.sender = toPhoneDTO({ id: base.phoneNumberId, ...info }, base.phoneNumberId);
+    if ((info.display_phone_number && info.display_phone_number !== settings.displayNumber) || (info.verified_name && info.verified_name !== settings.verifiedName)) {
+      await WhatsAppAccount.updateOne(
+        { _id: settings._id },
+        { $set: { displayNumber: info.display_phone_number || settings.displayNumber, verifiedName: info.verified_name || settings.verifiedName } }
+      ).catch(() => {});
+    }
   } catch (error) {
     base.issues.push(`Sending number: ${describe(error)}`);
   }
@@ -121,22 +138,23 @@ async function getConnection(adminId, { fresh = false } = {}) {
 }
 
 /** Subscribes the token's app to the account's webhooks (Meta's "Subscribe webhooks"). */
-async function subscribeWebhooks(adminId) {
-  const settings = await AdminSettings.findOne({ admin: adminId }).select('whatsappBusinessAccountId').lean();
-  if (!settings?.whatsappBusinessAccountId) throw new ApiError(400, 'Add your WhatsApp Business Account ID first.');
-  const client = await getClientForAdmin(adminId);
+async function subscribeWebhooks(scope) {
+  const meta = await getMeta(scope);
+  if (!meta.wabaId) throw new ApiError(400, 'Add the Messaging Account ID of this Meta account first.');
+  const client = clientForMeta(meta);
   try {
-    await client.subscribeApp(settings.whatsappBusinessAccountId);
+    await client.subscribeApp(meta.wabaId);
   } catch (error) {
     throw toHttpError(error);
   }
-  cache.delete(String(adminId));
-  return getConnection(adminId, { fresh: true });
+  cache.delete(scopeKey(scope));
+  return getConnection(scope, { fresh: true });
 }
 
 /** Called when credentials change so the next read is fresh. */
-function forget(adminId) {
-  cache.delete(String(adminId));
+function forget(scope) {
+  if (scope?.account) cache.delete(scopeKey(scope));
+  else cache.clear();
 }
 
 module.exports = { getConnection, subscribeWebhooks, forget };

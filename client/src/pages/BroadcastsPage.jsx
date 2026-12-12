@@ -9,11 +9,13 @@ import { useAsync } from '@/hooks/useAsync';
 import { campaignService } from '@/services/campaignService';
 import { formatNumber } from '@/utils/format';
 import { campaignColumns as col } from '@/features/broadcast/campaignColumns';
+import { useAccounts } from '@/hooks/useAccounts';
 import { CreateCampaignModal } from '@/features/broadcast/CreateCampaignModal';
 
 const FILTERS = ['all', 'scheduled', 'sending', 'completed', 'draft', 'failed'];
 
 export default function BroadcastsPage() {
+  const { activeMeta } = useAccounts();
   const toast = useToast();
   const { can } = useAccess();
   const { data, loading, error, reload, setData } = useAsync(() => campaignService.list(), []);
@@ -87,7 +89,22 @@ export default function BroadcastsPage() {
   };
 
   const columns = [
-    col.name, col.status, col.recipients, col.delivered, col.read, col.scheduledAt,
+    col.name,
+    {
+      key: 'fromAccountId',
+      header: 'From',
+      hideBelow: 'md',
+      render: (c) => {
+        const n = activeMeta?.numbers.find((x) => x.id === c.fromAccountId);
+        return (
+          <span className="flex flex-col leading-tight">
+            <span className="font-mono text-[13px] text-ink-2 tabular">{n?.displayNumber || '—'}</span>
+            {n?.name && <span className="text-[11px] text-ink-3">{n.name}</span>}
+          </span>
+        );
+      },
+    },
+    col.status, col.recipients, col.delivered, col.read, col.scheduledAt,
     {
       key: 'actions',
       header: <span className="sr-only">Actions</span>,
@@ -115,7 +132,10 @@ export default function BroadcastsPage() {
 
   return (
     <>
-      <PageHeader description="Send an approved WhatsApp template to your company customers or inbox contacts. Recipients must have opted in." actions={newButton} />
+      <PageHeader
+        description={`Broadcasts of ${activeMeta?.name ?? 'this Meta account'}, from any of its numbers. Send an approved template to customers or inbox contacts who opted in.`}
+        actions={newButton}
+      />
       {error ? (
         <ErrorState error={error} onRetry={reload} what="campaigns" />
       ) : (

@@ -15,6 +15,11 @@ function remember(id, url) {
   }
 }
 
+/** Registers an already-local copy (a file we just sent) so it is not downloaded again. */
+export function primeMediaUrl(id, url) {
+  if (id && url && !cache.has(id)) remember(id, url);
+}
+
 /** Downloads inbound media (with auth) when `enabled`, and returns { url, loading, error }. */
 export function useMediaUrl(mediaId, enabled = true) {
   const [state, setState] = useState(() => ({ url: cache.get(mediaId) ?? null, loading: false, error: null }));

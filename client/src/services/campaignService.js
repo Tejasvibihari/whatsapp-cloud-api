@@ -8,7 +8,8 @@ export const campaignService = {
   list: () => axiosClient.get(ENDPOINTS.CAMPAIGNS).then(unwrap),
   get: (id) => axiosClient.get(`${ENDPOINTS.CAMPAIGNS}/${id}`).then(unwrap),
   /** Inbox contacts reachable per "messaged within" option → { all, days30, days7, days1 } */
-  contactAudiences: () => axiosClient.get(`${ENDPOINTS.CAMPAIGNS}/audiences/contacts`).then(unwrap),
+  /** Inbox contacts of the number the broadcast is sent from (`from` = number id; default the selected one). */
+  contactAudiences: (from) => axiosClient.get(`${ENDPOINTS.CAMPAIGNS}/audiences/contacts`, { params: from ? { from } : {} }).then(unwrap),
   /**
    * body: { name, templateId, variables: [{ kind: 'text'|'name'|'first_name', value }],
    *         audience: { source: 'company'|'contacts', label, selection }, sendNow, scheduledAt }

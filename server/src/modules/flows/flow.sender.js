@@ -1,7 +1,8 @@
 const { WhatsAppApiError, buildMessageBody } = require('../../integrations/whatsapp');
 const WhatsAppMessage = require('../whatsapp/whatsappMessage.model');
 const Conversation = require('../conversations/conversation.model');
-const { getClientForAdmin } = require('../whatsapp/whatsapp.credentials');
+const { getClient } = require('../whatsapp/whatsapp.credentials');
+const { own } = require('../accounts/scope');
 const { errorFields } = require('../whatsapp/whatsapp.service');
 const { toMessageDTO, toConversationDTO, lastMessageFields } = require('../conversations/conversation.presenter');
 const { publish } = require('../../realtime/inboxEvents');
@@ -16,16 +17,16 @@ const clip = (s, n) => {
  * Sends bot messages for one customer and records them in the inbox exactly
  * like agent replies (source "bot"), so the team sees the whole conversation.
  */
-function createSender({ adminId, waId }) {
+function createSender({ scope, waId }) {
   let clientPromise = null;
-  const client = () => (clientPromise ||= getClientForAdmin(adminId));
+  const client = () => (clientPromise ||= getClient(scope));
 
   async function send(spec, previewText) {
     const body = buildMessageBody(spec);
-    const conversation = await Conversation.findOne({ admin: adminId, waId }).select('_id').lean();
+    const conversation = await Conversation.findOne({ ...own(scope), waId }).select('_id').lean();
 
     const log = await WhatsAppMessage.create({
-      admin: adminId,
+      ...own(scope),
       direction: 'out',
       conversation: conversation?._id ?? null,
       source: 'bot',
@@ -59,7 +60,7 @@ function createSender({ adminId, waId }) {
         { $set: lastMessageFields(log), $max: { lastMessageAt: log.createdAt } },
         { returnDocument: 'after' }
       );
-      publish(adminId, 'message', { conversation: toConversationDTO(updated), message: toMessageDTO(log) });
+      publish(scope, 'message', { conversation: toConversationDTO(updated), message: toMessageDTO(log) });
     }
     return log.status !== 'failed';
   }

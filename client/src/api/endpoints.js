@@ -10,6 +10,7 @@ export const ENDPOINTS = {
   ADMIN_ME: '/v1/admin/me',
   ADMIN_SETTINGS: '/v1/admin/settings',
   ADMIN_EXTERNAL_DB_STATUS: '/v1/admin/external-db/status',
+  META_ACCOUNTS: '/v1/admin/meta-accounts',
   WHATSAPP_VERIFY: '/v1/admin/whatsapp/verify',
   WHATSAPP_CONNECTION: '/v1/admin/whatsapp/connection',
   ADMIN_DASHBOARD: '/v1/admin/dashboard',
