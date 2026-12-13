@@ -10,6 +10,8 @@ const templateRoutes = require('../modules/templates/template.routes');
 const leadRoutes = require('../modules/leads/lead.routes');
 const dashboardRoutes = require('../modules/dashboard/dashboard.routes');
 const accountRoutes = require('../modules/accounts/account.routes');
+const planRoutes = require('../modules/plans/plan.routes');
+const auditLogRoutes = require('../modules/auditLogs/auditLog.routes');
 const whatsappWebhookRoutes = require('../modules/webhooks/whatsappWebhook.routes');
 
 const router = express.Router();
@@ -23,7 +25,10 @@ router.get('/health', (req, res) => {
 });
 
 router.use('/v1/super-admin/overview', dashboardRoutes.superRouter);
+router.use('/v1/super-admin/plans', planRoutes.superRouter);
+router.use('/v1/super-admin/audit-logs', auditLogRoutes);
 router.use('/v1/super-admin', superAdminRoutes);
+router.use('/v1/plans', planRoutes.publicRouter);
 router.use('/v1/webhooks/whatsapp', whatsappWebhookRoutes);
 router.use('/v1/admin/meta-accounts', accountRoutes);
 router.use('/v1/admin/whatsapp', whatsappRoutes);

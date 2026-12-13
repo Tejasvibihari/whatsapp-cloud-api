@@ -26,7 +26,9 @@ const PAGES = {
   companyLeads: lazy(() => import('@/pages/CompanyLeadsPage')),
   settings: lazy(() => import('@/pages/SettingsPage')),
   users: lazy(() => import('@/pages/UsersPage')),
+  plans: lazy(() => import('@/pages/PlansPage')),
   auditLogs: lazy(() => import('@/pages/AuditLogsPage')),
+  apiCredentials: () => <Navigate to={`${ROUTES.SETTINGS}?tab=whatsapp`} replace />,
 };
 
 /** Shown for routes in the config that don't have a page component yet. */

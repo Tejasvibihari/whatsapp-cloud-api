@@ -50,17 +50,22 @@ const listAdmins = asyncHandler(async (req, res) => {
 });
 
 const createAdmin = asyncHandler(async (req, res) => {
-  const admin = await superAdminService.createAdmin(req.user._id, req.body);
+  const admin = await superAdminService.createAdmin(req.user._id, req.body, req.user);
   return ApiResponse.send(res, 201, 'Admin created successfully', admin);
 });
 
+const assignAdminPlan = asyncHandler(async (req, res) => {
+  const admin = await superAdminService.assignAdminPlan(req.params.id, req.body, req.user);
+  return ApiResponse.send(res, 200, 'Admin plan updated', admin);
+});
+
 const updateAdminStatus = asyncHandler(async (req, res) => {
-  const admin = await superAdminService.updateAdminStatus(req.params.id, req.body);
+  const admin = await superAdminService.updateAdminStatus(req.params.id, req.body, req.user);
   return ApiResponse.send(res, 200, 'Admin status updated', admin);
 });
 
 const deleteAdmin = asyncHandler(async (req, res) => {
-  await superAdminService.deleteAdmin(req.params.id);
+  await superAdminService.deleteAdmin(req.params.id, req.user);
   return ApiResponse.send(res, 200, 'Admin deleted successfully');
 });
 
@@ -74,6 +79,7 @@ module.exports = {
   updateSettings,
   listAdmins,
   createAdmin,
+  assignAdminPlan,
   updateAdminStatus,
   deleteAdmin,
 };

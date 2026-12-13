@@ -2,6 +2,7 @@ require('dotenv').config();
 const mongoose = require('mongoose');
 const env = require('./config/env');
 const connectDB = require('./config/db');
+const { seedDefaultPlans } = require('./modules/plans/plan.seed');
 const { connectExternalDB, disconnectExternalDB } = require('./config/externalDb');
 const app = require('./app');
 const { startWhatsAppWorker, stopWhatsAppWorker } = require('./queues/whatsapp.worker');
@@ -12,6 +13,7 @@ const { migrateAll: migrateAccounts } = require('./modules/accounts/account.serv
 async function startServer() {
   try {
     await connectDB();
+    await seedDefaultPlans();
     await connectExternalDB();
     // Multi-account upgrade: old single credentials -> default WhatsApp account.
     await migrateAccounts().catch((error) => console.error('[accounts] migration failed:', error.message));

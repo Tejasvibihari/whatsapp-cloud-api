@@ -11,6 +11,7 @@ export const ROUTES = {
   COMPANY_LEADS: '/repairo-leads',
   SETTINGS: '/settings',
   USERS: '/users',
+  PLANS: '/plans',
   AUDIT_LOGS: '/audit-logs',
   API_CREDENTIALS: '/api-credentials',
   FORBIDDEN: '/403',

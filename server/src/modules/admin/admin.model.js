@@ -48,10 +48,28 @@ const adminSchema = new mongoose.Schema(
       default: ROLES.ADMIN,
       immutable: true,
     },
+    plan: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Plan',
+      default: null,
+    },
+    planStartDate: {
+      type: Date,
+      default: null,
+    },
+    planEndDate: {
+      type: Date,
+      default: null,
+    },
     subscriptionStatus: {
       type: String,
-      enum: ['trial', 'active', 'expired', 'cancelled'],
-      default: 'trial',
+      enum: ['none', 'trial', 'active', 'expired', 'cancelled'],
+      default: 'none',
+    },
+    restrictionReason: {
+      type: String,
+      default: '',
+      trim: true,
     },
     isActive: {
       type: Boolean,

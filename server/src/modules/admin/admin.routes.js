@@ -1,6 +1,9 @@
 const express = require('express');
 const validate = require('../../middlewares/validate.middleware');
-const { authenticateAdmin } = require('../../middlewares/auth.middleware');
+const {
+  authenticateAdmin,
+  authenticateAdminAllowRestricted,
+} = require('../../middlewares/auth.middleware');
 const adminController = require('./admin.controller');
 const {
   validateLogin,
@@ -12,7 +15,7 @@ const router = express.Router();
 
 router.post('/login', validate(validateLogin), adminController.login);
 
-router.get('/me', authenticateAdmin, adminController.getMe);
+router.get('/me', authenticateAdminAllowRestricted, adminController.getMe);
 router.patch('/me', authenticateAdmin, adminController.updateMe);
 router.patch(
   '/change-password',

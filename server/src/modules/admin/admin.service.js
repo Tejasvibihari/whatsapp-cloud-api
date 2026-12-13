@@ -4,6 +4,7 @@ const { signAuthToken } = require('../../utils/jwt');
 const Admin = require('./admin.model');
 const AdminSettings = require('./adminSettings.model');
 const { normalizeMobile } = require('./admin.validation');
+const { computeAdminAccess } = require('./adminAccess');
 const { encrypt } = require('../../utils/crypto');
 const connectionService = require('../whatsapp/connection.service');
 
@@ -60,12 +61,9 @@ async function loginAdmin({ identifier, email, mobileNumber, password }) {
     ? { email: rawLogin.toLowerCase() }
     : { mobileNumber: normalizeMobile(rawLogin) };
 
-  const admin = await Admin.findOne(query).select('+password');
+  const admin = await Admin.findOne(query).select('+password').populate('plan');
   if (!admin) {
     throw new ApiError(401, 'Invalid credentials');
-  }
-  if (!admin.isActive) {
-    throw new ApiError(403, 'Account is deactivated');
   }
 
   const isPasswordValid = await admin.comparePassword(password);
@@ -82,15 +80,25 @@ async function loginAdmin({ identifier, email, mobileNumber, password }) {
     ROLES.ADMIN
   );
 
-  return { admin, settings, token };
+  const adminPayload = {
+    ...admin.toJSON(),
+    id: admin._id.toString(),
+    access: computeAdminAccess(admin),
+  };
+
+  return { admin: adminPayload, settings, token };
 }
 
 async function getProfile(adminId) {
-  const admin = await Admin.findById(adminId);
+  const admin = await Admin.findById(adminId).populate('plan');
   if (!admin) {
     throw new ApiError(404, 'Admin not found');
   }
-  return admin;
+  return {
+    ...admin.toJSON(),
+    id: admin._id.toString(),
+    access: computeAdminAccess(admin),
+  };
 }
 
 async function changePassword(adminId, { currentPassword, newPassword }) {

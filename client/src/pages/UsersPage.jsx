@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { Ban, MoreHorizontal, RotateCcw, Trash2, UserPlus, Users } from 'lucide-react';
+import { Ban, CalendarClock, MoreHorizontal, RotateCcw, Trash2, UserPlus, Users } from 'lucide-react';
 import {
   Avatar,
+  Badge,
   Button,
   Card,
   ConfirmDialog,
@@ -21,13 +22,14 @@ import { useAuth } from '@/hooks/useAuth';
 import { userService } from '@/services/userService';
 import { formatDate, formatRelative } from '@/utils/format';
 import { CreateUserModal } from '@/features/users/CreateUserModal';
+import { AssignPlanModal } from '@/features/users/AssignPlanModal';
 
 const CONFIRM = {
   suspend: {
     title: 'Suspend this user?',
     label: 'Suspend user',
     text: (u) =>
-      `${u.name} is signed out and can’t sign in until reactivated. Their conversations stay assigned.`,
+      `${u.name} will immediately lose access to all dashboard features and see a restricted lock screen until reactivated.`,
   },
   remove: {
     title: 'Remove this user?',
@@ -36,6 +38,32 @@ const CONFIRM = {
       `${u.name} loses access permanently. Their actions stay in the audit log.`,
   },
 };
+
+function PlanCell({ u }) {
+  const status = u.access?.effectiveStatus || u.subscriptionStatus || 'none';
+  if (!u.plan) {
+    return <Badge tone="warning">No plan</Badge>;
+  }
+  const tone =
+    status === 'active' || status === 'trial'
+      ? 'accent'
+      : status === 'expired'
+        ? 'danger'
+        : 'neutral';
+  return (
+    <div className="flex flex-col gap-0.5">
+      <div className="flex items-center gap-1.5">
+        <span className="text-[13px] font-medium text-ink">{u.plan.name}</span>
+        <Badge tone={tone}>{status}</Badge>
+      </div>
+      {u.planStartDate && u.planEndDate && (
+        <span className="font-mono text-[11px] text-ink-3">
+          {formatDate(u.planStartDate)} → {formatDate(u.planEndDate)}
+        </span>
+      )}
+    </div>
+  );
+}
 
 export default function UsersPage() {
   const toast = useToast();
@@ -47,6 +75,7 @@ export default function UsersPage() {
     []
   );
   const [creating, setCreating] = useState(false);
+  const [planTarget, setPlanTarget] = useState(null);
   const [pending, setPending] = useState(null); // { action, user }
   const [busy, setBusy] = useState(false);
 
@@ -104,8 +133,13 @@ export default function UsersPage() {
       render: (u) => <RoleBadge role={u.role} />,
     },
     {
+      key: 'plan',
+      header: 'Plan & validity',
+      render: (u) => <PlanCell u={u} />,
+    },
+    {
       key: 'status',
-      header: 'Status',
+      header: 'Account',
       sortable: true,
       render: (u) => <StatusBadge map={USER_STATUS} status={u.status} />,
     },
@@ -123,18 +157,6 @@ export default function UsersPage() {
       ),
     },
     {
-      key: 'createdAt',
-      header: 'Added',
-      sortable: true,
-      hideBelow: 'lg',
-      sortValue: (u) => new Date(u.createdAt).getTime(),
-      render: (u) => (
-        <span className="font-mono text-xs text-ink-2 tabular">
-          {formatDate(u.createdAt)}
-        </span>
-      ),
-    },
-    {
       key: 'actions',
       header: <span className="sr-only">Actions</span>,
       align: 'right',
@@ -143,6 +165,12 @@ export default function UsersPage() {
           <Dropdown
             label={`Actions for ${u.name}`}
             items={[
+              {
+                id: 'plan',
+                label: 'Manage plan & dates',
+                icon: CalendarClock,
+                onSelect: () => setPlanTarget(u),
+              },
               u.status === 'suspended'
                 ? {
                     id: 'reactivate',
@@ -190,7 +218,7 @@ export default function UsersPage() {
   return (
     <>
       <PageHeader
-        description="Admin accounts that can sign in to this console. Only super admins can create, suspend, or remove admin users."
+        description="Admin accounts, subscription plans, and access control. Only super admins can create, assign plans, suspend, or remove admins."
         actions={createButton}
       />
       {error ? (
@@ -218,6 +246,14 @@ export default function UsersPage() {
         open={creating}
         onClose={() => setCreating(false)}
         onCreated={(u) => setData((list) => [u, ...(list ?? [])])}
+      />
+      <AssignPlanModal
+        open={Boolean(planTarget)}
+        user={planTarget}
+        onClose={() => setPlanTarget(null)}
+        onUpdated={(updated) =>
+          setData((list) => list.map((x) => (x.id === updated.id ? updated : x)))
+        }
       />
       <ConfirmDialog
         open={Boolean(pending)}

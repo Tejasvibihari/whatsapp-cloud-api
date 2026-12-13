@@ -34,6 +34,11 @@ router.post(
   superAdminController.createAdmin
 );
 router.patch(
+  '/admins/:id/plan',
+  authenticateSuperAdmin,
+  superAdminController.assignAdminPlan
+);
+router.patch(
   '/admins/:id/status',
   authenticateSuperAdmin,
   validate(validateUpdateAdminStatus),

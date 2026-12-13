@@ -16,7 +16,7 @@ export const userService = {
     return (response.data.data || []).map(normalizeUser);
   },
 
-  async create({ name, identifier, email, mobileNumber, password, businessName }) {
+  async create({ name, identifier, email, mobileNumber, password, businessName, planId, planStartDate, planEndDate }) {
     const response = await axiosClient.post(ENDPOINTS.SUPER_ADMIN_ADMINS, {
       name,
       identifier,
@@ -24,7 +24,18 @@ export const userService = {
       mobileNumber,
       password,
       businessName,
+      ...(planId && { planId }),
+      ...(planStartDate && { planStartDate }),
+      ...(planEndDate && { planEndDate }),
     });
+    return normalizeUser(response.data.data);
+  },
+
+  async assignPlan(id, payload) {
+    const response = await axiosClient.patch(
+      `${ENDPOINTS.SUPER_ADMIN_ADMINS}/${id}/plan`,
+      payload
+    );
     return normalizeUser(response.data.data);
   },
 
